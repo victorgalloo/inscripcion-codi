@@ -17,6 +17,7 @@
     <div class="modos" role="tablist" aria-label="Modo de la demo">
       <button role="tab" id="tab-inscripcion" aria-selected="true">Inscripción</button>
       <button role="tab" id="tab-contacto" aria-selected="false">Cobrar a un contacto</button>
+      <button role="tab" id="tab-colegiaturas" aria-selected="false">Colegiaturas</button>
     </div>
     <nav>
       <button id="btn-ntfy" class="ghost" aria-expanded="false">📲 Recibe el aviso en tu celular</button>
@@ -171,6 +172,18 @@
     </section>
   </main>
 
+  <main id="modo-colegiaturas" class="colegiaturas" hidden>
+    <section class="col-top" aria-label="Agente de cobranza y agente de adopción">
+      <div>
+        <b>Agente de cobranza CoDi · colegiatura del mes</b>
+        <small>Familias ficticias. El reloj avanza a mano: cada toque corre el siguiente paso del calendario (avisos, push CoDi, reintentos, aviso al colegio).</small>
+      </div>
+      <button id="col-iniciar" class="primario">Cargar familias de ejemplo</button>
+    </section>
+    <section id="col-resumen" class="col-resumen" aria-label="Resumen" aria-live="polite"></section>
+    <section id="col-familias" class="col-familias" aria-label="Familias"></section>
+  </main>
+
   <footer>
     Código: <a href="https://github.com/victorgalloo/inscripcion-codi">github.com/victorgalloo/inscripcion-codi</a>
     · Hackatón México 2026 · SuperLeads · No es un cobro real
@@ -179,5 +192,6 @@
   </footer>
   <script src="/app.js" type="module"></script>
   <script src="/contacto.js" type="module"></script>
+  <script src="/colegiaturas.js" type="module"></script>
 </body>
 </html>

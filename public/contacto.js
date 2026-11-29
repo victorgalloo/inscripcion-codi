@@ -27,14 +27,16 @@ async function api(ruta, cuerpo) {
 }
 
 // ── Selector de modo ──
-const tabs = { inscripcion: $("#tab-inscripcion"), contacto: $("#tab-contacto") };
+const tabs = { inscripcion: $("#tab-inscripcion"), contacto: $("#tab-contacto"), colegiaturas: $("#tab-colegiaturas") };
 let iniciado = false;
 function ponerModo(modo) {
   for (const [m, b] of Object.entries(tabs)) b.setAttribute("aria-selected", String(m === modo));
   $("#modo-inscripcion").hidden = modo !== "inscripcion";
   $("#modo-contacto").hidden = modo !== "contacto";
+  $("#modo-colegiaturas").hidden = modo !== "colegiaturas";
+  window.dispatchEvent(new CustomEvent("modo", { detail: modo }));
   const u = new URL(location.href);
-  if (modo === "contacto") u.searchParams.set("modo", "contacto");
+  if (modo !== "inscripcion") u.searchParams.set("modo", modo);
   else u.searchParams.delete("modo");
   history.replaceState(null, "", u);
   if (modo === "contacto" && !iniciado) {
@@ -44,6 +46,7 @@ function ponerModo(modo) {
 }
 tabs.inscripcion.onclick = () => ponerModo("inscripcion");
 tabs.contacto.onclick = () => ponerModo("contacto");
+tabs.colegiaturas.onclick = () => ponerModo("colegiaturas");
 
 // ── Chat de quien cobra ──
 const chat = $("#c-chat");
@@ -336,4 +339,5 @@ async function refrescar() {
 }
 
 // ── Arranque ──
-if (new URLSearchParams(location.search).get("modo") === "contacto") ponerModo("contacto");
+const modoInicial = new URLSearchParams(location.search).get("modo");
+if (modoInicial && modoInicial in tabs && modoInicial !== "inscripcion") ponerModo(modoInicial);
