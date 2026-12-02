@@ -214,7 +214,7 @@ async function preparar() {
 	PAG.urlShortcode = URL_WP + '/pago-de-prueba/';
 	ALTA = await control( '/_banco/alta' );
 	VERSIONES.wordpress = wp( 'core', 'version' );
-	VERSIONES.woocommerce = wp( 'plugin', 'list', '--name=woocommerce', '--field=version' );
+	VERSIONES.woocommerce = php( 'echo WC_VERSION;' );
 	VERSIONES.php_apache = dc( [ 'exec', '-T', 'wordpress', 'php', '-r', 'echo PHP_VERSION;' ] ).out;
 	VERSIONES.php_cli = dc( [ 'exec', '-T', 'cli', 'php', '-r', 'echo PHP_VERSION;' ] ).out;
 	VERSIONES.mariadb = sql( 'SELECT VERSION()' );
