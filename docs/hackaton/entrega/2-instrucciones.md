@@ -1,12 +1,11 @@
 # Entrega · 2 · Instrucciones para probar el proyecto (máximo 1000 palabras)
 
 Borrador 1 · 1-dic-2026. Solo cuenta lo que está entre las dos marcas. Cada paso se corrió el 1-dic contra la rama
-`hackaton` en local (`npm run dev`). **La demo pública todavía es la versión del 22-nov**: no trae la pestaña
-Colegiaturas ni la puerta para agentes, así que las partes A y D no funcionan ahí hasta que se publique la versión
-nueva. Lo que va entre ⟦ ⟧ falta.
+`hackaton` en local (`npm run dev`). La demo pública se actualizó el 1-dic (commit b012898): trae la pestaña
+Colegiaturas, la puerta para agentes y el nombre «Inscrito»; ahí se corrió la parte D. Lo que va entre ⟦ ⟧ falta.
 
 <!-- inicio -->
-**Demo:** ⟦https://inscripcion-codi.noisy-shape-4fc9.workers.dev⟧
+**Demo:** https://inscripcion-codi.noisy-shape-4fc9.workers.dev
 No pide registro. Todos los datos son ficticios y la demo no mueve dinero: el chat de WhatsApp y la app del banco son simulados en pantalla. El cobro real con CoDi está en el video y en la parte E.
 
 Arriba hay tres pestañas. El orden que recomendamos:
@@ -36,7 +35,7 @@ Toca **Cobrar a un contacto** y luego **📋 Cobrar con CoDi**. Llena monto y co
 **D. Cuando quien inscribe es un agente de IA (terminal, 1 minuto)**
 
 ```bash
-DEMO=⟦https://inscripcion-codi.noisy-shape-4fc9.workers.dev⟧
+DEMO=https://inscripcion-codi.noisy-shape-4fc9.workers.dev
 
 # 1. La oferta del colegio, legible por agentes
 curl -s $DEMO/agente/oferta.json
@@ -101,4 +100,4 @@ Dónde mirar:
 | D | apartar → consultar → aceptar → consultar | 402 → 402 → 200 → 200 con `status: inscrito` |
 | F | `npm run check` | 130 pruebas en verde |
 | C, E | — | Sin correr: C no se tocó; E no existe todavía |
-| Demo pública | `GET /llms.txt` y `/agente/oferta.json` | 404: es la versión vieja |
+| Demo pública (1-dic, 22:14, commit b012898) | `GET /`, `/api/config`, `/llms.txt`, `/agente/oferta.json`; parte D completa | 200 en las cuatro; dice «Inscrito» y trae la pestaña Colegiaturas; D: 402 → aceptar 200 → 200 con `status: inscrito`. A, B y C no se corrieron en la pública |
