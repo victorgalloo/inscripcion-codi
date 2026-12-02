@@ -113,7 +113,11 @@ class PruebasApi(unittest.TestCase):
         l = next(x for x in t["leads"] if x["id"] == lead["id"])
         self.assertEqual((l["etapa"], l["pago"]["comisionMXN"]), ("pagado", 0))
         self.assertEqual(l["pago"]["clabeOrdenante"], "•••• •••• •••• ••0000")
-        self.assertIn("conciliado → Inscrito · Pagado", t["bitacora"][-1]["texto"])
+        # Al conciliar, el agente facturador timbra (simulado) después de guardar el pago.
+        self.assertIn("conciliado → Inscrito · Pagado", t["bitacora"][-2]["texto"])
+        self.assertIn("Factura CFDI 4.0 timbrada · público en general", t["bitacora"][-1]["texto"])
+        self.assertEqual(w["cuerpo"]["factura"]["tipo"], "timbrada")
+        self.assertEqual(l["factura"]["factura"]["uuid"], w["cuerpo"]["factura"]["uuid"])
 
     def test_webhook_real_firma_mala_401_repetido_duplicado_y_sin_escuela_422(self):
         lead, r = self.lead_con_cobro()
@@ -192,7 +196,8 @@ class PruebasApi(unittest.TestCase):
         self.assertEqual(self.llamar("GET", "/api/tablero", consulta="escuela=../x")[:2], (400, {"error": "escuela inválida"}))
         self.assertEqual(self.llamar("POST", "/api/leads", {"escuela": "otra"})[0], 400)
         self.assertEqual(self.llamar("PUT", "/api/leads")[:2], (405, {"error": "Método no permitido"}))
-        self.assertEqual(self.llamar("POST", "/api/facturas", {})[:2], (404, {"error": "No encontrado"}))
+        self.assertEqual(self.llamar("POST", "/api/facturas", {})[:2], (400, {"error": "falta leadId"}))
+        self.assertEqual(self.llamar("POST", "/api/nada", {})[:2], (404, {"error": "No encontrado"}))
         self.assertEqual(self.llamar("GET", "/")[0], 404)
 
     def test_numeros_como_en_javascript(self):

@@ -11,8 +11,9 @@ el almacén de DynamoDB (almacen.py):
   vencida («revisión al leer»: el navegador consulta el tablero cada 1.5 s).
 - La limpieza de la demo a las 24 h sin actividad la hace el TTL de DynamoDB; mientras el TTL no corre,
   un tablero vencido se lee como vacío.
-
-Fuera de este hito: el agente facturador (se dispara al conciliar en el TS) y el WhatsApp Flow.
+- Cuando la conciliación marca un lead como pagado (webhook, «aceptar» de la demo o consulta al vencer), el
+  agente facturador (facturador.py) timbra la factura DESPUÉS de guardar el pago y la guarda junto al cobro
+  (`lead["factura"]`). Un fallo de factura nunca revierte el cobro.
 """
 
 from __future__ import annotations
@@ -39,6 +40,15 @@ from .agenda_cobranza import (
 from .almacen import ALARMA_PENDIENTE, SK_TABLERO, Tabla
 from .conciliacion import conciliar, nueva_referencia, numero_texto
 from .demo import VIGENCIA_SEGUNDOS, leads_de_ejemplo, planes_de_ejemplo
+from .facturacion.fabrica import config_facturador, crear_facturacion
+from .facturador import (
+    ContextoFacturador,
+    aplicar_evento_factura,
+    buscar_factura,
+    cancelar_factura,
+    facturar_lead,
+    sustituir_con_datos_fiscales,
+)
 from .mensajes import pesos
 from .pagos.fabrica import crear_pagos
 from .pagos.tipos import validar_politica_cobro
@@ -67,7 +77,9 @@ class Tablero:
     def __init__(self, tabla: Tabla, escuela: str, env: Mapping[str, Any],
                  ahora_ms: Callable[[], int] = lambda: int(time.time() * 1000),
                  pagos: Callable[[Mapping[str, Any]], Any] = crear_pagos,
-                 azar: Callable[[], float] = random.random):
+                 azar: Callable[[], float] = random.random,
+                 facturacion: Callable[[Mapping[str, Any]], Any] | None = None,
+                 esperar: Callable[[int], None] | None = None):
         self.tabla = tabla
         self.escuela = escuela
         self.pk = f"escuela#{escuela}"
@@ -75,6 +87,9 @@ class Tablero:
         self.ahora_ms = ahora_ms
         self.crear_pagos = pagos
         self.azar = azar
+        # El proveedor de facturación usa el mismo reloj que el tablero; `esperar`, entre reintentos.
+        self.crear_facturacion = facturacion or (lambda e: crear_facturacion(e, ahora=lambda: self.ahora_ms() // 1000))
+        self.esperar = esperar
 
     # ───────── storage ─────────
 
@@ -139,15 +154,18 @@ class Tablero:
             self.tabla.borrar(self.pk, SK_TABLERO)
             return
         cache: dict[Any, Any] = {}
+        por_facturar: list[str] = []
 
         def fn(t: dict[str, Any]):
+            por_facturar.clear()
             if not t["escuela"]:
                 return None, False
-            self._revisar_vencidos(t)
+            self._revisar_vencidos(t, por_facturar=por_facturar)
             self._correr_colegiaturas(t, cache)
             return None, True
 
         self._transaccion(fn, actividad=False)
+        self._facturar_varios(por_facturar)
 
     def alarma_si_toca(self) -> None:
         """Revisión al leer: si la alarma ya llegó, se corre antes de responder."""
@@ -155,13 +173,17 @@ class Tablero:
         if item and item.get("alarmaEn") is not None and item["alarmaEn"] * 1000 <= self.ahora_ms():
             self.alarma()
 
-    def _revisar_vencidos(self, t: dict[str, Any], solo_lead: str | None = None) -> list[dict[str, Any]]:
+    def _revisar_vencidos(self, t: dict[str, Any], solo_lead: str | None = None,
+                          por_facturar: list[str] | None = None) -> list[dict[str, Any]]:
+        """Revisa los cobros vencidos (o solo el de un lead). Los leads que encuentra pagados van a
+        `por_facturar`: se facturan después de guardar."""
         resultados = []
         for lista in ("leads", "contactos"):
-            resultados += self._revisar_lista(t, lista, solo_lead)
+            resultados += self._revisar_lista(t, lista, solo_lead, por_facturar if por_facturar is not None else [])
         return resultados
 
-    def _revisar_lista(self, t: dict[str, Any], lista: str, solo_lead: str | None) -> list[dict[str, Any]]:
+    def _revisar_lista(self, t: dict[str, Any], lista: str, solo_lead: str | None,
+                       por_facturar: list[str]) -> list[dict[str, Any]]:
         pagos = self.crear_pagos(self.env)
         ahora = self.ahora_ms() // 1000
         resultados = []
@@ -182,6 +204,8 @@ class Tablero:
                 res = conciliar(t[lista], r["pago"], self.ahora_ms())
                 t[lista] = res["leads"]
                 tipo = res["resultado"]["tipo"]
+                if tipo == "conciliado" and lista == "leads":
+                    por_facturar.append(res["resultado"]["leadId"])
                 self._anotar(t, "vencimiento", f"Cobro ref {c['referencia']} · {consulta} → PAID sin webhook · {tipo}",
                              tipo == "conciliado")
             else:
@@ -261,15 +285,20 @@ class Tablero:
     def vencer_ahora(self, lead_id: str) -> dict[str, Any]:
         """SOLO DEMO: simula que ya pasó la vigencia (adelanta el reloj del cobro) y corre la MISMA revisión
         que la alarma: consulta al proveedor y marca «vencido o rechazado»."""
+        por_facturar: list[str] = []
+
         def fn(t: dict[str, Any]):
+            por_facturar.clear()
             ahora = self.ahora_ms() // 1000
             t["leads"] = [{**l, "cobro": {**l["cobro"], "expiraEn": min(l["cobro"]["expiraEn"], ahora)}}
                           if l["id"] == lead_id and l.get("cobro") else l for l in t["leads"]]
-            rs = self._revisar_vencidos(t, lead_id)
+            rs = self._revisar_vencidos(t, lead_id, por_facturar)
             tipo = rs[0]["tipo"] if rs else "sin_cambio"
             return {"resultado": tipo, "lead": next((l for l in t["leads"] if l["id"] == lead_id), None)}, True
 
         r = self._transaccion(fn)
+        if self._facturar_varios(por_facturar):
+            r["lead"] = self.lead(lead_id)["lead"]
         return r if r["lead"] is not None else {"resultado": r["resultado"]}
 
     def aplicar_pago(self, webhook_id: str, pago: dict[str, Any]) -> dict[str, Any]:
@@ -309,8 +338,13 @@ class Tablero:
             return {"resultado": resultado, "lead": next((l for l in t[lista] if l["id"] == lead_id), None)}, True
 
         r = self._transaccion(fn)
-        # El agente facturador (TS: facturarSinRomper) se conecta en el hito 2.
-        return r if r["lead"] is not None else {"resultado": r["resultado"]}
+        # El pago ya quedó guardado: la factura va después y nunca lo revierte (un pago = una factura).
+        if r["resultado"]["tipo"] == "conciliado" and lista == "leads":
+            factura = self._facturar_sin_romper(r["resultado"]["leadId"])
+            r["lead"] = self.lead(r["resultado"]["leadId"])["lead"]
+            if factura:
+                r["factura"] = factura
+        return r if r["lead"] is not None else {k: v for k, v in r.items() if k != "lead"}
 
     def anotar(self, tipo: str, texto: str, ok: bool) -> None:
         def fn(t: dict[str, Any]):
@@ -448,3 +482,118 @@ class Tablero:
             return {"resultado": {"tipo": r["tipo"], "leadId": id_}}, True
 
         return self._transaccion(fn)
+
+    # ───────── agente facturador ─────────
+
+    def _contexto_facturador(self) -> ContextoFacturador:
+        return ContextoFacturador(repo=_RepoTablero(self), facturacion=self.crear_facturacion(self.env),
+                                  config=config_facturador(self.env), escuela_id=self._leer()[0]["escuela"] or self.escuela,
+                                  esperar=self.esperar, ahora=lambda: self.ahora_ms() // 1000)
+
+    def _facturar_sin_romper(self, lead_id: str) -> dict[str, Any] | None:
+        """Factura tras conciliar. Un error de configuración o del proveedor NUNCA revierte el cobro."""
+        try:
+            return facturar_lead(self._contexto_facturador(), lead_id)
+        except Exception as e:  # noqa: BLE001
+            log.warning("No se pudo facturar el pago %s: %s", lead_id, e)
+            self.anotar("factura", f"No se pudo facturar: {e}", False)
+            return None
+
+    def _facturar_varios(self, ids: list[str]) -> bool:
+        for id_ in ids:
+            self._facturar_sin_romper(id_)
+        return bool(ids)
+
+    def facturar(self, lead_id: str, datos_fiscales: dict[str, str] | None = None, iedu: dict[str, Any] | None = None,
+                 reintentar: bool = False) -> dict[str, Any]:
+        return facturar_lead(self._contexto_facturador(), lead_id, datos_fiscales=datos_fiscales, iedu=iedu,
+                             reintentar=reintentar)
+
+    def sustituir_factura(self, lead_id: str, datos: dict[str, str], iedu: dict[str, Any] | None = None) -> dict[str, Any]:
+        return sustituir_con_datos_fiscales(self._contexto_facturador(), lead_id, datos, iedu)
+
+    def cancelar_factura(self, id_: str, c: dict[str, Any]) -> dict[str, Any] | None:
+        return cancelar_factura(self._contexto_facturador(), id_, c)
+
+    def factura(self, id_: str) -> dict[str, Any] | None:
+        h = buscar_factura(self._leer()[0]["leads"], id_)
+        return {"leadId": h["lead"]["id"], "factura": h["factura"], "registro": h["lead"]["factura"]} if h else None
+
+    def evento_factura(self, webhook_id: str, evento: dict[str, Any]) -> dict[str, Any]:
+        """Webhook del proveedor de facturación. Idempotente por webhook-id."""
+        def fn(t: dict[str, Any]):
+            if webhook_id in t["webhooks"]:
+                return True, False
+            t["webhooks"].append(webhook_id)
+            return False, True
+
+        if self._transaccion(fn):
+            return {"tipo": "duplicado"}
+        return aplicar_evento_factura(_RepoTablero(self), evento)
+
+    # ───────── modo «Cobrar a un contacto» (WhatsApp Flow) ─────────
+
+    def emitir_flow_token(self, token: str, escuela: str) -> None:
+        """El bot mandó el mensaje de Flow con este flow_token (en producción: Cloud API, type interactive/flow)."""
+        def fn(t: dict[str, Any]):
+            # Por si el Flow se pidió antes de iniciar la demo (la alarma borra tableros sin escuela).
+            t["escuela"] = t["escuela"] or escuela
+            t["flowTokens"][token] = "emitido"
+            self._anotar(t, "whatsapp", f"WhatsApp · el bot mandó el Flow «Cobrar con CoDi» (flow_token …{token[-6:]})", True)
+            return None, True
+
+        self._transaccion(fn)
+
+    def reservar_flow_token(self, token: str) -> str:
+        """Aparta el flow_token antes de mandar el push: un doble envío del formulario no cobra dos veces.
+        En DynamoDB la escritura condicional hace que solo una de dos Lambdas simultáneas lo aparte."""
+        def fn(t: dict[str, Any]):
+            e = t["flowTokens"].get(token)
+            if not e:
+                return "invalido", False
+            if e != "emitido":
+                return "usado", False
+            t["flowTokens"][token] = "reservado"
+            return "ok", True
+
+        return self._transaccion(fn)
+
+    def liberar_flow_token(self, token: str) -> None:
+        def fn(t: dict[str, Any]):
+            if t["flowTokens"].get(token) == "reservado":
+                t["flowTokens"][token] = "emitido"
+            return None, True
+
+        self._transaccion(fn)
+
+    def estado_flow_token(self, token: str) -> str | None:
+        return self._leer()[0]["flowTokens"].get(token)
+
+    def guardar_cobro_contacto(self, cc: dict[str, Any], texto: str) -> None:
+        def fn(t: dict[str, Any]):
+            t["contactos"] = [cc, *(c for c in t["contactos"] if c["id"] != cc["id"])]
+            t["flowTokens"][cc["flowToken"]] = "usado"
+            self._anotar(t, "cobro", texto, True)
+            return None, True
+
+        self._transaccion(fn)
+
+
+class _RepoTablero:
+    """El repo del agente facturador sobre el tablero (cada escritura, condicional a la versión)."""
+
+    def __init__(self, tablero: Tablero):
+        self._t = tablero
+
+    def leads(self) -> list[dict[str, Any]]:
+        return self._t._leer()[0]["leads"]
+
+    def guardar_registro(self, lead_id: str, registro: dict[str, Any]) -> None:
+        def fn(t: dict[str, Any]):
+            t["leads"] = [{**l, "factura": registro} if l["id"] == lead_id else l for l in t["leads"]]
+            return None, True
+
+        self._t._transaccion(fn)
+
+    def anotar(self, texto: str, ok: bool) -> None:
+        self._t.anotar("factura", texto, ok)
