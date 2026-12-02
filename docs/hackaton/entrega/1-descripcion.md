@@ -1,0 +1,47 @@
+# Entrega · 1 · Descripción del proyecto (máximo 500 palabras)
+
+Borrador 1 · 1-dic-2026. Regla §10: problema, qué hace y cómo usa el API de pey. Solo cuenta lo que está entre
+las dos marcas; eso es lo que se pega en el portal. Lo que va entre ⟦ ⟧ todavía no es cierto: se cumple o se quita
+antes de enviar (`python3 docs/hackaton/entrega/verificar.py` no pasa mientras quede uno).
+
+<!-- inicio -->
+**Inscrito: tres agentes que llevan a las familias de un colegio a registrarse en CoDi y a pagar con él.**
+
+**El problema.** CoDi es gratis, instantáneo y ya vive en la app del banco, pero casi ninguna familia lo tiene activo. No falla la tecnología: falta quien lo venda. Nadie gana comisión por promoverlo, así que nadie hace la campaña ni acompaña a la gente hasta que se registra. Por eso un colegio privado sigue dictando una CLABE, recibiendo la foto del comprobante y conciliando a mano. Si cobra con tarjeta, paga hasta 1.12 % de comisión.
+
+**Qué hace.** Un equipo de tres agentes trabaja para el colegio dentro de WhatsApp:
+
+1. **Adopción.** Trata el registro en CoDi como una venta que se cierra cuando la familia queda registrada. Le pregunta con qué banco paga, le da los pasos para activar CoDi en esa app y le manda un cobro de prueba de $1 para confirmar que quedó. El colegio ve cuántas familias ya pueden pagar sin comisión. Una vez registradas, el uso llega solo.
+2. **Cobranza.** Avisa antes y, el día de pago, manda la solicitud de cobro CoDi al celular de la familia y un WhatsApp. Si no pagan, emite un cobro nuevo, agrega el QR y al quinto día le pasa el caso al colegio. Nunca reutiliza un cobro vencido.
+3. **Facturación.** ⟦En cuanto un pago queda conciliado, sea inscripción o colegiatura,⟧ emite la factura (CFDI 4.0) y la manda por el mismo chat.
+
+La puerta de entrada es la inscripción: la familia pide informes y paga en la misma conversación. Si quien llega es su asistente de IA, recibe un `HTTP 402` en pesos con el cobro CoDi y la familia lo aprueba en su banco.
+
+**Cómo usa el API de pey.**
+
+- `POST /codi/pn`: la solicitud llega al celular del chat. Es el camino principal: basta ese número.
+- `POST /codi/qr`: respaldo en el chat cuando el push se rechaza o no llega.
+- Webhooks `codi.pn.payment_received` y `codi.qr.payment_received`: verificamos la firma, descartamos repetidos y comparamos monto y referencia contra el cobro original; si no coinciden, el pago queda en revisión.
+- `GET /transaction/{id}` y `GET /transaction/codi/qr/{id}`: al vencer consultamos el estado, porque pey no avisa rechazos ni vencimientos, y emitimos un cobro nuevo.
+
+Ya cobra de verdad: el 24 de noviembre, un push CoDi de $0.01 se pagó y se concilió solo contra `api.pey.mx`. ⟦El video muestra ese cobro en la cuenta propia del equipo.⟧
+
+**A quién le sirve.** Un colegio de 300 alumnos son unos 3,300 cobros CoDi al año: una inscripción y diez colegiaturas por familia. El dinero va directo del banco de la familia a la cuenta del colegio: cada colegio es titular de su cuenta en pey e Inscrito nunca toca los fondos. El equipo viene de SuperLeads, que opera admisiones para cerca de 100 instituciones educativas.
+
+En la demo pública el chat, el banco y el timbrado son simulados; el cobro real está en el video.
+<!-- fin -->
+
+## De dónde sale cada afirmación
+
+| Afirmación | Fuente | Estado al 1-dic |
+|---|---|---|
+| Hasta 1.12 % de comisión con tarjeta | El Economista, 25-ago-2026 (colegios de básica que facturan más de $3.5 M: 0.75 % débito, 1.12 % crédito) | Leída el 20-nov; volver a abrirla antes de enviar |
+| Adopción: banco, pasos (los que publica Banxico), cobro de prueba de $1 | `src/activacion.ts` | Construido; en la demo el registro se marca con un botón |
+| Cobranza: avisos, push 9:00, reintentos, día 5 al colegio | `src/cobranza.ts`, `src/agenda-cobranza.ts` | Construido; probado en local el 1-dic |
+| Factura al conciliar | `src/facturador.ts` | Sale al pagar la inscripción; **al pagar una colegiatura todavía no** |
+| `HTTP 402` en pesos | `src/agente.ts` | Construido; probado en local el 1-dic (402 → aceptar → 200) |
+| Cuatro rutas del API y dos webhooks | `src/pagos/pey.ts`, `src/webhooks.ts` | Construido |
+| Push de $0.01 pagado el 24-nov | Transacción guardada fuera del repo | Real, a la cuenta de pruebas que publica pey |
+| Cobro real en cuenta propia | — | **Falta**: la cuenta propia en pey sigue en trámite |
+| 3,300 cobros al año | 300 familias × (1 inscripción + 10 colegiaturas) | Cálculo propio |
+| Cerca de 100 instituciones | Dato de SuperLeads | Confirmar que se quiere nombrar a SuperLeads |

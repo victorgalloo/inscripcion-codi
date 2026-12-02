@@ -1,0 +1,41 @@
+# Entrega · 3 · Declaración de componentes previos y de terceros
+
+Borrador 1 · 1-dic-2026. Regla §9: se declara qué existía antes del 14-nov y qué es de terceros; lo que no se
+declara se presume hecho en el hackatón, y si resulta falso descalifica. Por eso esta lista peca de larga. Lo que va
+entre ⟦ ⟧ depende de algo que todavía no pasa.
+
+<!-- inicio -->
+**Hecho durante el hackatón.** Todo el código del repositorio. El primer commit es del 14 de noviembre de 2026, día del arranque, y el historial público muestra cada avance desde entonces: el cliente del API de pey, los webhooks firmados, la conciliación, los vencimientos, los tres agentes (adopción, cobranza y facturación), la puerta para agentes de IA con `HTTP 402`, el tablero y la demo.
+
+**Componentes propios que ya existían.** Ninguno entra en lo entregado. El equipo trabaja en SuperLeads, una empresa que opera admisiones para instituciones educativas; de ahí viene el conocimiento del proceso de inscripción y cobranza de un colegio. No se usa código ni datos de SuperLeads: el tablero, el chat y las familias de la demo se hicieron para este proyecto y son ficticios.
+
+**Componentes de terceros.**
+
+- **API de pey** (CoDi): cobros por push y por QR, consulta de transacciones y webhooks.
+- ⟦**Cloudflare Workers y Durable Objects**: donde corre la demo pública.⟧
+- ⟦**AWS** (CDK, Lambda, API Gateway, DynamoDB, S3, CloudFront, Secrets Manager y EventBridge): donde corre la versión en Python.⟧
+- **ntfy** (servidor público ntfy.envs.net): avisos al celular del colegio.
+- **qrcode-generator** (licencia MIT): dibuja el QR en pantalla.
+- ⟦**cryptography**, **boto3** y **aws-cdk-lib**: bibliotecas de la versión en Python.⟧
+- **Standard Webhooks**: la especificación con la que se verifican las firmas; la verificación está escrita por el equipo.
+- **WhatsApp Flows** (Meta): el formulario de «Cobrar a un contacto» sigue ese formato. En la demo el chat es simulado; no se envían mensajes reales.
+- **x402**: el flujo `HTTP 402` está inspirado en ese patrón; no usa su código ni mueve criptomonedas.
+- ⟦**API de Grok**: redacta los mensajes del agente de adopción. Montos, cuentas y ligas no salen del modelo.⟧
+- **Lista de bancos con CoDi y pasos de activación**: los que publica Banxico en codi.org.mx.
+- **Asistentes de IA para programar** ⟦(Claude Code y Kiro)⟧: se usaron para escribir y revisar código, con pruebas automáticas en cada cambio.
+
+**Otros concursos.** El proyecto no se ha presentado en ningún otro programa o concurso.
+
+**Marcas.** CoDi es marca de Banco de México. Inscrito no es un producto oficial de pey ni de Banco de México.
+<!-- fin -->
+
+## Antes de enviar
+
+| Punto | Qué falta saber |
+|---|---|
+| Dónde corre | Se deja solo la línea que aplique: Cloudflare, AWS o las dos, según qué esté publicado el 12-dic |
+| Grok | Entra solo si queda conectado; si no, se borra la línea |
+| Asistentes de IA | Confirmar con Victor cuáles se nombran |
+| Otros concursos | Confirmar con Victor que es cierto |
+| SuperLeads | Confirmar con Victor que se nombra |
+| Plugin de WordPress | Si se inscribe al bounty, va en su propia entrega con su propia declaración |
