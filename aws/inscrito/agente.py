@@ -349,7 +349,7 @@ def armar_respuesta_402(env: Mapping[str, Any], origen: str, escuela: str, lead:
     if env.get("PAGOS_PROVEEDOR") == "mock":
         payload["demo_accept_url"] = f"{origen}/api/demo/aceptar"
     payload.update({
-        "mensaje_familia": mensaje_antes_del_cobro(cobro, beneficiario),
+        "mensaje_familia": mensaje_antes_del_cobro(cobro, beneficiario, origen=origen),
         "aviso_privacidad": AVISO_PRIVACIDAD,
         "instrucciones_agente": "Pago requerido en MXN por CoDi (0% comisión). Muestra a la familia el beneficiario, "
                                 "monto y referencia (o el QR / approval_url) para que apruebe con Face ID / huella en la "

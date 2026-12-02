@@ -81,7 +81,7 @@ async function pedirInformes() {
     "¡Hola! Soy el asistente de admisiones del <b>Colegio Aurora</b> (demo).\n" +
     `Para <b>1° de primaria, ciclo 2027-28</b>:\n• Inscripción: <b>${pesos(config.cuota.montoMXN)}</b>\n• Colegiatura: $3,900 al mes\n` +
     "<small>(montos ficticios)</small>¿Quieres que te aparte un lugar? Te mando el cobro CoDi a la app de tu banco, sin comisión." +
-    `<small>${esc(config.avisoPrivacidad)}</small>`,
+    `<small>${esc(config.avisoPrivacidad)} <a href="/privacidad" target="_blank">Aviso de privacidad completo</a></small>`,
   );
   respuestas([[`Sí, aparta el lugar. Pago los ${pesos(config.cuota.montoMXN)}`, enviarPush]]);
 }
@@ -293,7 +293,7 @@ async function refrescar() {
 async function configurar() {
   const c = await api("/api/config");
   config = c;
-  $("#privacidad").textContent = c.avisoPrivacidad;
+  $("#privacidad").innerHTML = `${esc(c.avisoPrivacidad)} <a href="/privacidad" target="_blank">Aviso completo</a>`;
   $("#proveedor").textContent = c.proveedor === "mock" ? "CoDi simulado" : "CoDi vía Pey";
   if (c.ntfy) {
     $("#ntfy-qr").innerHTML = c.ntfy.qr;

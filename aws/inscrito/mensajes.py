@@ -37,8 +37,12 @@ def fecha_hora(unix_seg: float, zona: str = ZONA_HORARIA) -> str:
     return datetime.fromtimestamp(unix_seg, _zona(zona)).strftime("%d/%m/%Y %H:%M")
 
 
-def mensaje_antes_del_cobro(c: dict[str, Any], razon_social: str, zona: str = ZONA_HORARIA) -> str:
-    """Texto que se manda ANTES de que llegue el push o junto al QR."""
+RUTA_PRIVACIDAD = "/privacidad"  # public/privacidad.html: el aviso completo (responsable, datos, ARCO)
+
+
+def mensaje_antes_del_cobro(c: dict[str, Any], razon_social: str, zona: str = ZONA_HORARIA, origen: str = "") -> str:
+    """Texto que se manda ANTES de que llegue el push o junto al QR. Cierra con la liga al aviso de privacidad
+    (`origen` es el sitio público; sin él, la ruta queda relativa)."""
     if c["medio"] == "push":
         cel = f" (celular {c['celular']})" if c.get("celular") else ""
         intro = f"Te envío una solicitud de cobro CoDi a la app de tu banco{cel}. Revisa que diga:"
@@ -55,6 +59,7 @@ def mensaje_antes_del_cobro(c: dict[str, Any], razon_social: str, zona: str = ZO
         f"• Referencia: {c['referencia']}",
         f"• Vale hasta: {fecha_hora(c['expiraEn'], zona)} (hora del centro)",
         cierre,
+        f"Aviso de privacidad y tus derechos: {origen}{RUTA_PRIVACIDAD}",
     ])
 
 

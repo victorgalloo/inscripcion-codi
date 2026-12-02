@@ -501,7 +501,7 @@ class App:
             return respuesta(t.crear_lead_demo(lead, CELULAR_DEMO))
 
         if ruta == "/api/cobros":
-            return respuesta(self._crear_cobro(t, escuela, body))
+            return respuesta(self._crear_cobro(t, escuela, body, origen))
 
         if ruta == "/api/contactos/flow":
             # En producción: Cloud API POST /{phone-number-id}/messages con type "interactive", interactive.type
@@ -573,7 +573,7 @@ class App:
             return cuota_segun_modo(self.env)["montoMXN"]
         return 1
 
-    def _crear_cobro(self, t: Tablero, escuela: str, body: dict[str, Any]) -> dict[str, Any]:
+    def _crear_cobro(self, t: Tablero, escuela: str, body: dict[str, Any], origen: str = "") -> dict[str, Any]:
         lead_id = str(body.get("leadId") or "")
         medio = "qr" if body.get("medio") == "qr" else "push"
         datos = t.lead(lead_id)
@@ -612,7 +612,7 @@ class App:
             cobro = {**c, "medio": "qr", "creadoEn": ahora}
         t.guardar_cobro(lead_id, cobro)
         beneficiario = beneficiario_segun_modo(self.env)
-        r = {"cobro": cobro, "beneficiario": beneficiario, "mensaje": mensaje_antes_del_cobro(cobro, beneficiario),
+        r = {"cobro": cobro, "beneficiario": beneficiario, "mensaje": mensaje_antes_del_cobro(cobro, beneficiario, origen=origen),
              "avisoPrivacidad": AVISO_PRIVACIDAD}
         if cobro.get("qrString"):
             r["qrSvg"] = qr_svg(cobro["qrString"])

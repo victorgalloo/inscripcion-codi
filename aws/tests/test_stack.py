@@ -71,6 +71,13 @@ class PruebasStack(unittest.TestCase):
         self.assertFalse([r for r in rutas if "/cobros" in r or "/webhooks/pey" in r], rutas)
         self.assertNotIn("paga-con-codi", json.dumps(self.recursos))
 
+    def test_la_ruta_por_omision_resuelve_privacidad(self):
+        (dist,) = self.de_tipo("AWS::CloudFront::Distribution").values()
+        (asociacion,) = dist["DistributionConfig"]["DefaultCacheBehavior"]["FunctionAssociations"]
+        self.assertEqual(asociacion["EventType"], "viewer-request")
+        codigos = [f["FunctionCode"] for f in self.de_tipo("AWS::CloudFront::Function").values()]
+        self.assertTrue(any("/privacidad" in c for c in codigos))
+
     def test_bucket_privado(self):
         (b,) = self.de_tipo("AWS::S3::Bucket").values()
         self.assertEqual(b["PublicAccessBlockConfiguration"], {"BlockPublicAcls": True, "BlockPublicPolicy": True,

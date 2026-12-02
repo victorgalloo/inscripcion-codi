@@ -4,7 +4,7 @@ Lambda y API Gateway en Python + DynamoDB). Todo es de pago por uso: nada cobra 
   navegador / pey / Meta / agentes de IA
         │  https://<id>.cloudfront.net  (un solo origen: sin CORS)
         ▼
-  CloudFront ──── por omisión ────► S3 privado (public/, solo CloudFront lo lee: OAC)
+  CloudFront ──── por omisión ────► S3 privado (public/, solo CloudFront lo lee: OAC; Function: /privacidad → .html)
         │  /api/* · /webhooks/* · /llms.txt · /agente/*   (sin caché; Function: x-host-publico;
         │                                                 encabezado de origen x-inscrito-origen)
         ▼
@@ -67,6 +67,17 @@ FUNCION_HOST = """function handler(event) {
   r.headers['x-host-publico'] = { value: r.headers.host.value };
   return r;
 }"""
+
+# Páginas de public/ con ruta sin «.html» (como las sirve Cloudflare): S3 no las resuelve solo, así que una
+# CloudFront Function en la ruta por omisión cambia «/privacidad» por «/privacidad.html».
+PAGINAS = ("/privacidad",)
+FUNCION_PAGINAS = """function handler(event) {
+  var r = event.request;
+  var paginas = %s;
+  var uri = r.uri.length > 1 && r.uri.endsWith('/') ? r.uri.slice(0, -1) : r.uri;
+  if (paginas.indexOf(uri) >= 0) r.uri = uri + '.html';
+  return r;
+}""" % json.dumps(list(PAGINAS))
 
 
 @jsii.implements(ILocalBundling)
@@ -225,6 +236,12 @@ class InscritoStack(Stack):
             runtime=cloudfront.FunctionRuntime.JS_2_0,
             comment="Copia el Host público a x-host-publico para la Lambda de Inscrito",
         )
+        paginas = cloudfront.Function(
+            self, "PaginasSinHtml",
+            code=cloudfront.FunctionCode.from_inline(FUNCION_PAGINAS),
+            runtime=cloudfront.FunctionRuntime.JS_2_0,
+            comment="Sirve /privacidad desde privacidad.html (S3 no agrega la extensión)",
+        )
         origen_api = origins.HttpOrigin(
             Fn.select(2, Fn.split("/", api.api_endpoint)),  # <id>.execute-api.<región>.amazonaws.com
             protocol_policy=cloudfront.OriginProtocolPolicy.HTTPS_ONLY,
@@ -253,6 +270,8 @@ class InscritoStack(Stack):
                 cache_policy=cloudfront.CachePolicy.CACHING_OPTIMIZED,
                 response_headers_policy=cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
                 compress=True,
+                function_associations=[cloudfront.FunctionAssociation(
+                    function=paginas, event_type=cloudfront.FunctionEventType.VIEWER_REQUEST)],
             ),
             additional_behaviors={ruta: a_la_api for ruta in RUTAS_API},
         )
