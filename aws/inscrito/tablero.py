@@ -11,6 +11,10 @@ el almacén de DynamoDB (almacen.py):
   vencida («revisión al leer»: el navegador consulta el tablero cada 1.5 s).
 - La limpieza de la demo a las 24 h sin actividad la hace el TTL de DynamoDB; mientras el TTL no corre,
   un tablero vencido se lee como vacío.
+- El embudo de adopción (`t["adopcion"]`, una ficha por familia; embudo.py) vive en el mismo item: la respuesta de
+  la familia, el cobro de prueba y el siguiente paso del agente se escriben con la misma condición de versión.
+  Registrarse activa CoDi en su plan de colegiatura y su sí lo acepta (funciones de agenda_cobranza.py); conciliar
+  su primera colegiatura con el sí vigente la pasa a `primer_cobro`.
 - Cuando la conciliación marca un lead como pagado (webhook, «aceptar» de la demo o consulta al vencer), el
   agente facturador (facturador.py) timbra la factura DESPUÉS de guardar el pago y la guarda junto al cobro
   (`lead["factura"]`). Un fallo de factura nunca revierte el cobro.
@@ -41,9 +45,11 @@ from .agenda_cobranza import (
     retirar_cobro_codi,
 )
 from .activacion import responder_consentimiento
+from . import embudo
+from .cobranza import acepta_push
 from .almacen import ALARMA_PENDIENTE, SK_TABLERO, Tabla
 from .conciliacion import conciliar, nueva_referencia, numero_texto
-from .demo import VIGENCIA_SEGUNDOS, leads_de_ejemplo, planes_de_ejemplo
+from .demo import ESCUELA_DEMO, VIGENCIA_SEGUNDOS, leads_de_ejemplo, planes_de_ejemplo
 from .facturacion.fabrica import config_facturador, crear_facturacion
 from .facturador import (
     ContextoFacturador,
@@ -67,7 +73,7 @@ REINTENTOS = 8
 
 def vacio() -> dict[str, Any]:
     return {"escuela": "", "leads": [], "contactos": [], "bitacora": [], "colegiaturas": [], "webhooks": [],
-            "celulares": {}, "flowTokens": {}}
+            "celulares": {}, "flowTokens": {}, "adopcion": []}
 
 
 class ErrorConcurrencia(RuntimeError):
@@ -222,7 +228,12 @@ class Tablero:
 
     def _publico(self, t: dict[str, Any]) -> dict[str, Any]:
         return {"escuela": t["escuela"], "leads": t["leads"], "contactos": t["contactos"], "bitacora": t["bitacora"],
-                "colegiaturas": [publica(c) for c in t["colegiaturas"]], "cobranza": resumen(t["colegiaturas"])}
+                "colegiaturas": [publica(c) for c in t["colegiaturas"]], "cobranza": resumen(t["colegiaturas"]),
+                "adopcion": self._adopcion_publica(t)}
+
+    @staticmethod
+    def _adopcion_publica(t: dict[str, Any]) -> dict[str, Any]:
+        return {"embudo": embudo.embudo(t["adopcion"]), "familias": [embudo.publica(f) for f in t["adopcion"]]}
 
     def estado(self) -> dict[str, Any]:
         self.alarma_si_toca()
@@ -244,11 +255,11 @@ class Tablero:
     # ───────── tablero de admisiones ─────────
 
     def iniciar(self, escuela: str) -> dict[str, Any]:
-        """Reinicia el tablero, pero conserva lo del modo «Cobrar a un contacto»: el Flow puede haberse
-        pedido antes de que la página termine de iniciar la demo."""
+        """Reinicia el tablero, pero conserva lo del modo «Cobrar a un contacto» y el embudo de adopción: el Flow
+        (o las familias de la pestaña «Adopción») pueden haberse pedido antes de que la página termine de iniciar."""
         def fn(previo: dict[str, Any]):
             t = {**vacio(), "escuela": escuela, "leads": leads_de_ejemplo(), "contactos": previo["contactos"],
-                 "flowTokens": previo["flowTokens"], "webhooks": previo["webhooks"],
+                 "flowTokens": previo["flowTokens"], "webhooks": previo["webhooks"], "adopcion": previo["adopcion"],
                  "bitacora": [e for e in previo["bitacora"] if e["tipo"] in ("whatsapp", "cobro")]}
             previo.clear()
             previo.update(t)
@@ -438,6 +449,7 @@ class Tablero:
         """Demo: carga las familias ficticias con la colegiatura del mes."""
         def fn(t: dict[str, Any]):
             t["colegiaturas"] = [{**nueva_colegiatura(p, anio, mes), "demo": True} for p in planes_de_ejemplo()]
+            self._alinear_planes(t)
             self._anotar(t, "crm", f"Agente de cobranza · {len(t['colegiaturas'])} colegiaturas de {mes}/{anio} en agenda", True)
             return self._publico(t), True
 
@@ -505,6 +517,7 @@ class Tablero:
                                        "sin push, solo mensajes", True)
             c = {**c, "mensajes": [*c["mensajes"], {"tipo": "consentimiento", "en": c["reloj"], "texto": r["mensaje"],
                                                     "medios": ["whatsapp"]}]}
+            self._reflejar_consentimiento(t, c, ahora)
             return c, {"colegiatura": publica(c), **r}
 
         return self._en_colegiatura(id_, cambio)
@@ -552,9 +565,131 @@ class Tablero:
                 self._anotar(t, "webhook",
                              f"Webhook {evento} · firma ✓ · colegiatura de {col['plan']['alumno']} pagada "
                              f"({pesos(pago['montoMXN'])}, {col['pagadaCon']}) · el agente deja de cobrar", True)
+                self._primer_cobro(t, col)
             return {"resultado": {"tipo": r["tipo"], "leadId": id_}}, True
 
         return self._transaccion(fn)
+
+    # ───────── embudo de adopción (embudo.py) ─────────
+
+    @staticmethod
+    def _i_ficha(t: dict[str, Any], familia_id: str) -> int:
+        return next((k for k, f in enumerate(t["adopcion"]) if f["familiaId"] == familia_id), -1)
+
+    @staticmethod
+    def _i_colegiatura(t: dict[str, Any], familia_id: str) -> int:
+        return next((k for k, c in enumerate(t["colegiaturas"]) if c["plan"]["familiaId"] == familia_id), -1)
+
+    def _alinear_planes(self, t: dict[str, Any]) -> None:
+        """Planes de colegiatura de las familias que ya se registraron en el embudo: CoDi activo y, si ya contestó, su
+        sí o su no (activar_codi / aceptar_cobro_codi / retirar_cobro_codi del hito «reglas»)."""
+        ahora = self.ahora_ms() // 1000
+        for f in t["adopcion"]:
+            k = self._i_colegiatura(t, f["familiaId"])
+            if k < 0 or f.get("etapa") not in ("registrada", "primer_cobro"):
+                continue
+            c = t["colegiaturas"][k]
+            if not c["plan"].get("codiActivo"):
+                c = activar_codi(c)
+            if f.get("consentimientoEn") is not None or f.get("aceptoCobroCodi") is not None:
+                if f.get("aceptoCobroCodi") and not c["plan"].get("aceptoCobroCodi"):
+                    c = aceptar_cobro_codi(c, f.get("consentimientoEn") or ahora)
+                elif not f.get("aceptoCobroCodi") and c["plan"].get("aceptoCobroCodi"):
+                    c = retirar_cobro_codi(c, f.get("consentimientoEn") or ahora)
+            t["colegiaturas"][k] = c
+
+    def _reflejar_consentimiento(self, t: dict[str, Any], c: dict[str, Any], ahora: int) -> None:
+        """El sí (o su retiro) dado en Colegiaturas se ve también en la ficha de adopción."""
+        k = self._i_ficha(t, c["plan"]["familiaId"])
+        if k >= 0 and t["adopcion"][k].get("etapa") in ("registrada", "primer_cobro"):
+            t["adopcion"][k] = {**t["adopcion"][k], "aceptoCobroCodi": c["plan"].get("aceptoCobroCodi") is True,
+                                "pregunta": None, "consentimientoEn": ahora}
+
+    def _primer_cobro(self, t: dict[str, Any], col: dict[str, Any]) -> None:
+        """Se concilió una colegiatura: si es la primera de una familia registrada que aceptó el cobro por CoDi."""
+        k = self._i_ficha(t, col["plan"]["familiaId"])
+        if k < 0:
+            return
+        f = embudo.primer_cobro(t["adopcion"][k], acepta_push(col["plan"]), self.ahora_ms() // 1000)
+        if f["etapa"] != t["adopcion"][k]["etapa"]:
+            self._anotar(t, "crm", f"Agente de adopción · {f['familia']}: primera colegiatura pagada con CoDi", True)
+        t["adopcion"][k] = f
+
+    def _con_ficha(self, familia_id: str, cambio: Callable[[dict[str, Any], dict[str, Any], int], tuple[dict[str, Any], dict[str, Any]]]) -> dict[str, Any] | None:
+        """Aplica `cambio(t, ficha, ahora) → (ficha nueva, salida)` con escritura condicional. None si no existe."""
+        def fn(t: dict[str, Any]):
+            k = self._i_ficha(t, familia_id)
+            if k < 0:
+                return None, False
+            ahora = self.ahora_ms() // 1000
+            f, salida = cambio(t, t["adopcion"][k], ahora)
+            t["adopcion"][k] = f
+            return {**salida, "ficha": embudo.publica(f), "embudo": embudo.embudo(t["adopcion"])}, True
+
+        return self._transaccion(fn)
+
+    def iniciar_adopcion(self, anio: int, mes: int, atender: embudo.Atender) -> dict[str, Any]:
+        """Demo: carga las 6 familias ficticias del embudo y, con ellas, las colegiaturas del mes (Navarro, Ibarra y
+        Salas usan la misma ficha y su plan)."""
+        def fn(t: dict[str, Any]):
+            t["escuela"] = t["escuela"] or self.escuela
+            t["adopcion"] = embudo.fichas_de_ejemplo(self.ahora_ms() // 1000, ESCUELA_DEMO["nombre"], atender)
+            t["colegiaturas"] = [{**nueva_colegiatura(p, anio, mes), "demo": True} for p in planes_de_ejemplo()]
+            self._alinear_planes(t)
+            self._anotar(t, "crm", f"Agente de adopción · {len(t['adopcion'])} familias de ejemplo en el embudo", True)
+            return self._adopcion_publica(t), True
+
+        return self._transaccion(fn)
+
+    def respuesta_adopcion(self, familia_id: str, texto: str, atender: embudo.Atender) -> dict[str, Any] | None:
+        """Lo que contesta la familia por WhatsApp. `atender` (reglas, Grok o plantilla) se llama una sola vez aunque
+        la escritura condicional obligue a repetir: así no se gasta dos veces en el modelo."""
+        memo: dict[str, Any] = {}
+
+        def una_vez(tx: str, banco: str | None) -> dict[str, Any]:
+            if "r" not in memo:
+                memo["r"] = atender(tx, banco)
+            return memo["r"]
+
+        def cambio(t: dict[str, Any], f: dict[str, Any], ahora: int):
+            f, salida = embudo.responder(f, texto, ahora, una_vez)
+            k = self._i_colegiatura(t, f["familiaId"])
+            c = salida.get("consentimiento")
+            if c and k >= 0:
+                col = t["colegiaturas"][k]
+                if c == "si" and col["plan"].get("codiActivo"):
+                    t["colegiaturas"][k] = aceptar_cobro_codi(col, ahora)
+                elif c in ("no", "retira") and col["plan"].get("aceptoCobroCodi"):
+                    t["colegiaturas"][k] = retirar_cobro_codi(col, ahora)
+            if c:
+                self._anotar(t, "crm", f"Agente de adopción · {f['familia']} "
+                                       f"{'aceptó' if c == 'si' else 'no quiere'} el cobro por CoDi", True)
+            elif f["etapa"] == "no_quiere" and salida["paso"] == "no_quiere":
+                self._anotar(t, "crm", f"Agente de adopción · {f['familia']} no quiere CoDi: sale del seguimiento", True)
+            return f, salida
+
+        return self._con_ficha(familia_id, cambio)
+
+    def prueba_adopcion(self, familia_id: str, resultado: str) -> dict[str, Any] | None:
+        """Resultado del cobro de prueba. Pagado: registrada y su plan de colegiatura con CoDi activo (sin el sí: ese
+        llega con su respuesta a la pregunta). ValueError si no tiene cobro de prueba pendiente."""
+        def cambio(t: dict[str, Any], f: dict[str, Any], ahora: int):
+            f, salida = embudo.resultado_prueba(f, resultado, ahora)
+            if resultado == "pagado":
+                k = self._i_colegiatura(t, f["familiaId"])
+                if k >= 0 and not t["colegiaturas"][k]["plan"].get("codiActivo"):
+                    t["colegiaturas"][k] = activar_codi(t["colegiaturas"][k])
+                self._anotar(t, "crm", f"Agente de adopción · {f['familia']} pagó el cobro de prueba: registrada en CoDi", True)
+            return f, salida
+
+        return self._con_ficha(familia_id, cambio)
+
+    def avanzar_adopcion(self, familia_id: str) -> dict[str, Any] | None:
+        """Demo: el siguiente paso del agente con esa familia (como el reloj a mano de Colegiaturas)."""
+        def cambio(t: dict[str, Any], f: dict[str, Any], ahora: int):
+            return embudo.avanzar(f, ahora)
+
+        return self._con_ficha(familia_id, cambio)
 
     # ───────── agente facturador ─────────
 

@@ -16,6 +16,9 @@ mismas rutas y mismo JSON, para que `public/` funcione igual (servido por CloudF
   POST /api/activacion/consentimiento NUEVA: la respuesta a esa pregunta (sí / no / «ya no quiero el cobro por CoDi»)
   POST /api/activacion/respuesta      NUEVA: lo que contesta la familia → interpretación + siguiente mensaje (Grok
                                       con tope de gasto, o la plantilla de siempre; ver ia/adopcion.py)
+  POST /api/demo/adopcion/{iniciar|respuesta|prueba|avanzar}
+                                      SOLO MOCK: embudo de adopción por familia (embudo.py): carga las familias de
+                                      ejemplo, lo que contesta la familia, el cobro de prueba y el siguiente paso
   POST /webhooks/codi                 webhook de pey: firma, webhook-id, monto y referencia → concilia, factura y
                                       avisa por ntfy
 Puerta para agentes (agente.py):
@@ -555,6 +558,9 @@ class App:
             evento = PagosCoDiMock().simular_aceptacion(lead["cobro"], {"escuelaId": escuela, "leadId": lead["id"]})
             return respuesta({"webhook": self.entregar_webhook(evento, origen)})
 
+        if ruta.startswith("/api/demo/adopcion/"):
+            return self._adopcion_demo(t, ruta, body)
+
         if ruta.startswith("/api/demo/colegiatura"):
             r = self._colegiaturas(t, escuela, ruta, str(body.get("colegiaturaId") or ""), origen, body)
             if r is not None:
@@ -627,16 +633,56 @@ class App:
             r["qrSvg"] = qr_svg(cobro["qrString"])
         return r
 
+    def _mes_siguiente(self) -> tuple[int, int]:
+        """(año, mes) de la colegiatura del mes siguiente (hora CDMX), para que todo el calendario quede por delante."""
+        hoy = datetime.fromtimestamp(self.ahora_ms() / 1000 - 6 * 3600, timezone.utc)
+        mes = hoy.month % 12 + 1
+        return hoy.year + (1 if mes == 1 else 0), mes
+
+    def _atender_familia(self, texto: str, banco: str | None) -> dict[str, Any]:
+        """El agente de adopción para una familia del embudo: reglas, Grok con tope o plantilla (ia/adopcion.py)."""
+        return atender(texto, self.adopcion, self._monto_prueba(), ESCUELA_DEMO["nombre"], banco)
+
+    def _adopcion_demo(self, t: Tablero, ruta: str, body: dict[str, Any]) -> dict[str, Any]:
+        """SOLO MOCK: el embudo de adopción con familias ficticias (embudo.py)."""
+        if self.env.get("PAGOS_PROVEEDOR") != "mock":
+            raise ErrorHttp(403, "solo en modo mock")
+        if ruta == "/api/demo/adopcion/iniciar":
+            # Las familias de ejemplo se arman con las plantillas: cargarlas no gasta en el modelo.
+            plantilla = lambda texto, banco: atender(texto, None, self._monto_prueba(), ESCUELA_DEMO["nombre"], banco)  # noqa: E731
+            return respuesta({"adopcion": t.iniciar_adopcion(*self._mes_siguiente(), plantilla)})
+        familia_id = body.get("familiaId")
+        if not isinstance(familia_id, str) or not familia_id:
+            raise ErrorHttp(400, "familiaId es obligatorio")
+        try:
+            if ruta == "/api/demo/adopcion/respuesta":
+                texto = body.get("texto")
+                if not isinstance(texto, str) or not texto.strip():
+                    raise ErrorHttp(400, "texto es obligatorio")
+                if len(texto) > 1000:
+                    raise ErrorHttp(400, "texto demasiado largo")
+                r = t.respuesta_adopcion(familia_id, texto, self._atender_familia)
+            elif ruta == "/api/demo/adopcion/prueba":
+                resultado = body.get("resultado")
+                if resultado not in ("pagado", "rechazado", "vencido"):
+                    raise ErrorHttp(400, "resultado debe ser pagado, rechazado o vencido")
+                r = t.prueba_adopcion(familia_id, resultado)
+            elif ruta == "/api/demo/adopcion/avanzar":
+                r = t.avanzar_adopcion(familia_id)
+            else:
+                return respuesta({"error": "No encontrado"}, 404)
+        except ValueError as e:
+            raise ErrorHttp(409, str(e)) from e
+        if r is None:
+            raise ErrorHttp(404, "familia no encontrada")
+        return respuesta(r)
+
     def _colegiaturas(self, t: Tablero, escuela: str, ruta: str, id_: str, origen: str = "",
                       body: dict[str, Any] | None = None) -> dict[str, Any] | None:
         if self.env.get("PAGOS_PROVEEDOR") != "mock":
             raise ErrorHttp(403, "solo en modo mock")
         if ruta == "/api/demo/colegiaturas":
-            # La colegiatura del mes siguiente (hora CDMX), para que todo el calendario quede por delante.
-            hoy = datetime.fromtimestamp(self.ahora_ms() / 1000 - 6 * 3600, timezone.utc)
-            mes = hoy.month % 12 + 1
-            anio = hoy.year + (1 if mes == 1 else 0)
-            return respuesta(t.iniciar_colegiaturas(anio, mes))
+            return respuesta(t.iniciar_colegiaturas(*self._mes_siguiente()))
         if ruta == "/api/demo/colegiatura/avanzar":
             r = t.avanzar_colegiatura(id_)
             if not r.get("colegiatura"):

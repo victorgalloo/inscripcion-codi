@@ -187,3 +187,36 @@ NO_QUIERE = (
     "Va, sin problema: no te vuelvo a escribir de CoDi. Si quieres, te mando una liga de pago por transferencia o "
     "tarjeta, y tu lugar en el colegio queda igual."
 )
+
+
+# ───────────────────────── embudo de adopción (embudo.py): campaña, seguimiento y soporte ─────────────────────────
+# `{alumno}`, `{colegio}`, `{banco}` y `{n}` los llena el código.
+
+CAMPANA_PRIMERO = (
+    "Hola 👋 Te escribo de {colegio}. Este ciclo puedes pagar la colegiatura de {alumno} con CoDi: te llega a la app "
+    "de tu banco, la apruebas con un toque y no tiene comisión. ¿Con qué banco pagas desde tu celular?"
+)
+
+CAMPANA_RECORDATORIO = (
+    "Hola de nuevo 👋 Solo para saber con qué banco pagas desde tu celular. Con eso te digo si ya tienes CoDi y cómo "
+    "activarlo en un minuto. Si prefieres no usarlo, dímelo y no te vuelvo a escribir de esto."
+)
+
+SEGUIMIENTO_SIN_BANCO = (
+    "¿Con qué banco pagas desde tu celular? Así te digo si ya tienes CoDi y te paso los pasos para activarlo."
+)
+
+SEGUIMIENTO_PASO = (
+    "¿Cómo vas con el paso {n} en {banco}? Si no te sale, dime qué te aparece en la pantalla y te ayudo."
+)
+
+SEGUIMIENTO_PRUEBA = (
+    "¿Pudiste activar CoDi en {banco}? Cuando lo tengas, acepta el cobro de prueba en tu app y listo: ya puedes "
+    "pagar así."
+)
+
+SEGUIMIENTO_PRUEBA_FALLIDA = (
+    "¿Ya revisaste que CoDi esté activo en {banco} con este mismo celular? Dime y te vuelvo a mandar el cobro de prueba."
+)
+
+YA_REGISTRADA = "Tu CoDi ya quedó listo. Si tienes una duda, escríbemela aquí y te ayudo."
