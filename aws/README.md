@@ -1,8 +1,9 @@
 # Inscrito en AWS (Python · Lambda + API Gateway · DynamoDB · S3 + CloudFront · CDK)
 
 Port de Inscrito (`src/`, TypeScript sobre Cloudflare) al stack que piden los bounties de pey: **AWS CDK**,
-**Lambda + API Gateway con funciones en Python** y **DynamoDB**. Hitos 1 y 2 de 5: todo el producto del Worker
-ya está en Python, y la página (`public/`, sin cambios) sale del mismo stack. El Worker de Cloudflare sigue
+**Lambda + API Gateway con funciones en Python** y **DynamoDB**. Hitos 1, 2 y 4 de 5: todo el producto del Worker
+ya está en Python, la página (`public/`, sin cambios) sale del mismo stack y el agente de adopción usa Grok con
+tope de gasto (sección [Grok](#grok)). El Worker de Cloudflare sigue
 intacto y en verde (`npm run check`); esta carpeta es independiente.
 
 ```
@@ -21,10 +22,11 @@ aws/
     respuestas.py      respuestas de API Gateway con el mismo JSON que el Worker
     conciliacion.py · vencimiento.py · cobranza.py · agenda_cobranza.py · activacion.py
     mensajes.py · modo.py · webhooks.py · demo.py · qr.py
+    ia/                grok.py (cliente de xAI) · adopcion.py (interpretar y redactar) · gasto.py (tope en DynamoDB)
     pagos/             tipos.py (interfaz y validaciones) · mock.py (CoDi simulado) · pey.py (cliente de pey) · fabrica.py
   capas/cripto/        requirements.txt de la capa de Lambda con `cryptography` (solo para el WhatsApp Flow)
   infra/               UN stack de CDK en Python: «Inscrito»
-  tests/               181 pruebas (unittest), sin red ni AWS
+  tests/               228 pruebas (unittest), sin red ni AWS (test_stack.py sintetiza el stack sin armar assets)
   check.sh             pruebas + cdk synth
   RESULTADO.json       resumen del hito (commit, pruebas, recursos, rutas, pendientes)
 ```
@@ -38,24 +40,26 @@ aws/
   CloudFront ── por omisión ───────────────► S3 privado: public/ (solo CloudFront lo lee, con OAC)
      │  /api/* · /webhooks/* · /cobros* · /llms.txt · /agente/*
      │  sin caché · todo el request menos Host · CloudFront Function: Host público → x-host-publico
+     │  encabezado de origen x-inscrito-origen con el valor del secreto generado «SecretoOrigen»
      ▼
   HTTP API (API Gateway, tope 20 req/s, ráfaga 50)
      ▼
   Lambda «Api»  Python 3.12 · arm64 · inscrito.api.handler · capa «Cripto» (cryptography)
      ├─► DynamoDB: una tabla pk/sk, bajo demanda, TTL, recuperación a un punto, índice disperso «alarmas»
      ├─► Secrets Manager: inscrito/pey (secretos de Inscrito) y paga-con-codi/* (cada colegio del plugin)
-     └─► salida a internet: api.pey.mx · ntfy · proveedor de timbrado (solo si FACTURACION_PROVEEDOR=http)
+     └─► salida a internet: api.pey.mx · ntfy · api.x.ai (solo con grokApiKey) · proveedor de timbrado (solo si
+         FACTURACION_PROVEEDOR=http)
 
   EventBridge (cada minuto) ─► Lambda «Alarma» (inscrito.api.alarma): cobros vencidos sin webhook, pasos del
                                 agente de cobranza y la factura de lo que encuentre pagado
   Despliegue: BucketDeployment sube public/ a S3 e invalida CloudFront (Lambda que solo corre al desplegar)
 ```
 
-`cdk synth` da **47 recursos**: 1 CloudFront::Distribution, 1 CloudFront::Function, 1 CloudFront::OriginAccessControl,
+`cdk synth` da **48 recursos**: 1 CloudFront::Distribution, 1 CloudFront::Function, 1 CloudFront::OriginAccessControl,
 1 S3::Bucket + 1 S3::BucketPolicy, 1 ApiGatewayV2::Api + Stage + Integration + 9 Route, 4 Lambda::Function (Api,
 Alarma y las dos de CDK para subir la página y vaciar el bucket al borrar), 2 Lambda::LayerVersion (Cripto y la
 AWS CLI de BucketDeployment), 10 Lambda::Permission, 4 IAM::Role + 3 IAM::Policy, 2 Logs::LogGroup, 1
-DynamoDB::GlobalTable, 1 SecretsManager::Secret, 1 Events::Rule, 1 Custom::CDKBucketDeployment y 1
+DynamoDB::GlobalTable, 2 SecretsManager::Secret (`inscrito/pey` y el de origen de CloudFront), 1 Events::Rule, 1 Custom::CDKBucketDeployment y 1
 Custom::S3AutoDeleteObjects.
 
 **Por qué `cryptography`.** El endpoint del WhatsApp Flow descifra con RSA-OAEP (SHA-256) la llave AES que
@@ -102,7 +106,9 @@ WhatsApp Flow cifran de verdad con una llave RSA de prueba generada al correr.
 | `tablero.ts` (Durable Object) | `tablero.py` + `almacen.py` | — | test_tablero: 11 · test_tablero_hito2: 4 |
 | `worker.ts` | `api.py` + `respuestas.py` | — | test_api: 13 · test_api_hito2: 9 |
 | `wordpress/aws/cobros/app.py` | `plugin.py` | (12 en Python) | test_plugin: 12 |
-| **Total** | | **130** | **181** |
+| — (hito 4) | `ia/grok.py` + `ia/adopcion.py` + `ia/gasto.py` | — | test_ia_adopcion: 29 · test_ia_gasto: 7 |
+| — (hito 4) | `api.py` (origen, escuela 400) · `infra/stack.py` | — | test_endurecimientos: 5 · test_stack: 6 |
+| **Total** | | **130** | **228** |
 
 Paridad: cada caso de los 15 archivos de `test/` está traducido con los mismos datos y las mismas
 expectativas (130 de 130). Donde el TS usa datos de una persona real (el titular de la CLABE de pruebas de
@@ -127,10 +133,12 @@ Las mismas que `src/worker.ts`, con el mismo JSON:
 - **Facturas:** `POST /api/facturas`, `GET /api/facturas/{id}`, `GET /api/facturas/{id}/pdf|xml`,
   `POST /api/facturas/{id}/cancelar`, `POST /api/facturas/datos-fiscales`, `POST /webhooks/facturacion`.
 - **Nuevas (el Worker no las tenía):** `POST /api/activacion` (`{texto}` → guía para activar CoDi según el
-  banco) y `POST /api/activacion/resultado` (`{resultado}`).
+  banco), `POST /api/activacion/resultado` (`{resultado}`) y `POST /api/activacion/respuesta` (`{texto, banco?}`
+  → interpretación + siguiente mensaje + `fuente`; ver [Grok](#grok)). `/api/config` trae además `ia`.
 - **Plugin de WordPress:** `POST /cobros`, `GET /cobros/{id}`, `POST /webhooks/pey/{sitioId}`.
 
-`public/` no cambió: ninguna ruta lo obligó.
+`public/` no cambió: ninguna ruta lo obligó. La caja «lo que contesta la familia» del hito 4 no se agregó: en
+`public/` no hay pantalla de activación (nadie llama a `/api/activacion`), así que no había dónde ponerla limpia.
 
 ## Qué cambió respecto al Worker (y por qué)
 
@@ -152,8 +160,14 @@ Las mismas que `src/worker.ts`, con el mismo JSON:
 - **Origen público.** API Gateway recibe su propio Host; la CloudFront Function copia el Host público a
   `x-host-publico` y la Lambda arma con él las ligas (`poll_url`, ligas de factura, `llms.txt`, clic de ntfy).
   Sin un host válido las ligas quedan relativas. Es un encabezado propio (no `X-Forwarded-Host`) para no depender
-  de cómo trate API Gateway los `X-Forwarded-*`. Quien llame a `UrlApi` directo puede mandarlo a mano: solo
-  cambia las ligas de su propia respuesta y del aviso de ntfy que dispare.
+  de cómo trate API Gateway los `X-Forwarded-*`. **Desde el hito 4 la Lambda solo lo cree si la petición trae
+  `x-inscrito-origen` con el valor de `ORIGEN_SECRETO`**: CloudFront lo agrega como encabezado de origen (y
+  reemplaza el que mande el visitante con ese nombre); el valor lo genera el stack en un secreto y llega a
+  CloudFront y a la Lambda como referencia dinámica (`{{resolve:secretsmanager:…}}`), sin quedar en la plantilla.
+  Quien llame a `UrlApi` directo no lo tiene: sus ligas salen con el host de API Gateway.
+- **Escuela inválida en `/llms.txt`, `/agente/oferta.json` y `/api/agente/oferta.json` → 400** con «escuela
+  inválida (usa demo- seguido de 8 a 24 caracteres alfanuméricos)». El Worker responde 500 con ese mismo mensaje:
+  es una diferencia a propósito (el TS no se tocó).
 - **Secretos.** En Cloudflare venían de `wrangler secret` y del Secrets Store; aquí, de un secreto JSON en
   Secrets Manager (`inscrito/pey`) leído al primer uso. Una llave vacía cuenta como no configurada.
 - **QR.** Python no trae generador de QR: `qr.py` porta el algoritmo de `qrcode-generator` (MIT) byte por byte.
@@ -199,6 +213,10 @@ en modo mock) y estas llaves vacías, que se llenan a mano:
 | `ntfyToken` | `NTFY_TOKEN` | token de un tema privado de ntfy | opcional |
 | `facturacionApiKey` | `FACTURACION_API_KEY` | llave del proveedor de timbrado | solo con `-c facturacion=http -c facturacionUrl=…` |
 | `facturacionWebhookSecret` | `FACTURACION_WEBHOOK_SECRET` | `whsec_…` de los webhooks de facturación | con proveedor real |
+| `grokApiKey` | `GROK_API_KEY` | llave de la API de xAI (Grok) | opcional; sin ella el agente de adopción usa plantillas |
+
+`grokApiKey` no viene en la plantilla del secreto: se agrega con el mismo script (cambiar la plantilla de
+`generate_secret_string` haría que CloudFormation regenere el secreto y borre lo ya cargado).
 
 Para cargarlas sin que queden en el historial de la terminal (lee el secreto actual, pregunta cada llave sin
 mostrarla, conserva lo que se deje vacío y guarda una versión nueva; la llave del Flow pasa por `/tmp` y se borra):
@@ -213,7 +231,7 @@ import getpass, json, os, boto3
 sm = boto3.client("secretsmanager")
 s = json.loads(sm.get_secret_value(SecretId="inscrito/pey")["SecretString"])
 for k in ("webhookSecret", "peyApiKey", "bankAccountId", "celularPrueba", "waAppSecret", "ntfyToken",
-          "facturacionApiKey", "facturacionWebhookSecret"):
+          "facturacionApiKey", "facturacionWebhookSecret", "grokApiKey"):
     v = getpass.getpass(f"{k} (Enter = no cambiar): ")
     if v:
         s[k] = v
@@ -240,26 +258,91 @@ se borran a mano; el bucket de la página se vacía y se borra con el stack.
 Todo es de pago por uso; ningún recurso cobra por hora (no hay NAT, VPC, instancias, WAF ni IP fijas). Con
 precios públicos de us-east-1 (estimado, verificar en la calculadora de AWS antes de desplegar):
 
-- **Secrets Manager:** US$0.40 al mes por secreto (`inscrito/pey`; más uno por colegio del plugin). Es lo único
-  que cobra aunque no haya tráfico, y es mensual, no por hora.
+- **Secrets Manager:** US$0.40 al mes por secreto (`inscrito/pey` y el de origen de CloudFront; más uno por
+  colegio del plugin). Es lo único que cobra aunque no haya tráfico, y es mensual, no por hora.
 - **Alarma cada minuto:** 43,200 ejecuciones de la Lambda «Alarma» al mes, más una consulta al índice
   `alarmas` y sus líneas de bitácora. Del orden de centavos de dólar al mes (o cero dentro de la capa gratuita
   de Lambda). La regla de EventBridge no tiene costo fijo.
 - **DynamoDB bajo demanda + recuperación a un punto, S3 (unos KB de `public/`), CloudFront, API Gateway,
   CloudFront Function y Lambda «Api»:** solo cobran por uso o por GB guardado; sin visitas, centavos.
 
-Estimado en reposo: **alrededor de US$0.40–0.50 al mes**.
+Estimado en reposo: **alrededor de US$0.80–0.90 al mes** (el secreto de origen del hito 4 sumó US$0.40). Grok
+no cobra en reposo: solo cuando una familia contesta y hay llave, con el tope de la sección [Grok](#grok).
 
 ## Lo que falta
 
 - **Desplegar y probar de punta a punta (hito 3):** bootstrap y deploy en la cuenta, cargar el secreto, ver la
   demo por `UrlSitio`, y en modo pey: un cobro QR y un push de $0.01 contra pey de pruebas con su webhook real.
-  Comprobar ahí lo que las pruebas no pueden: que CloudFront pase `x-host-publico` y los encabezados
-  `webhook-*`, que el PDF base64 llegue íntegro y que la capa cargue en arm64.
+  Comprobar ahí lo que las pruebas no pueden: que CloudFront pase `x-host-publico`, `x-inscrito-origen` (con la
+  referencia dinámica ya resuelta) y los encabezados `webhook-*`, que el PDF base64 llegue íntegro y que la capa
+  cargue en arm64.
 - **WhatsApp real:** como en el TS, el Flow se recibe y responde con la criptografía de Meta, pero el envío del
   mensaje de Flow por la Cloud API y los WhatsApp a la familia (factura, cobranza) siguen simulados.
 - **Proveedor de timbrado real:** el adaptador HTTP es genérico; conectar uno es un traductor detrás de
   `FACTURACION_URL`. No hay ninguno configurado.
 - Sin dominio propio (se usa `*.cloudfront.net`), sin bitácoras de acceso de CloudFront y sin WAF (cobra fijo al
   mes); el tope de la HTTP API es la única protección contra abuso.
-- Llamadas a modelos de IA: hito 4.
+- **Grok con la llave real:** todo se probó con un transporte falso (ver [Grok](#grok), «Probarlo con la llave
+  real»).
+
+## Grok
+
+**Qué hace.** Cuando una familia contesta por WhatsApp durante la activación de CoDi («no me sale», «tengo
+Banorte pero no veo la opción», «¿es seguro?»), `POST /api/activacion/respuesta` con `{texto, banco?}` devuelve lo
+mismo que `/api/activacion` (`paso`, `banco`, `mensaje`, `cobroPruebaMXN`) más `interpretacion` (`{banco, paso,
+duda, intencion}`) y `fuente` (`"grok"` o `"plantilla"`). `banco` es opcional: el banco que ya dijo antes.
+
+1. Reglas primero: si `identificar_banco` reconoce el banco, no se llama a interpretar.
+2. Si no, Grok interpreta (`ia/adopcion.py`, `interpretar`): `banco` es un nombre de `BANCOS_CODI` o `null`,
+   `paso` es el número 1 a 4 de `PASOS_ACTIVAR` donde se atoró, o `null`; `intencion` es `dice_banco`,
+   `atorado`, `duda`, `no_quiere` u `otro`. Todo con JSON Schema estricto y vuelto a validar en el código.
+3. El código decide qué sigue (activar con cobro de prueba, alternativa o preguntar el banco), igual que
+   `responder_banco`. Grok solo redacta el mensaje (`redactar`), corto, en español de México, de tú.
+
+Cliente: `ia/grok.py`, `urllib`, `POST {GROK_BASE}/chat/completions` (por omisión `https://api.x.ai/v1`),
+`Authorization: Bearer`, `response_format: json_schema`, 400 tokens de salida, 8 s de tiempo límite y un solo
+intento. Modelo y precios por entorno, desde el contexto de CDK (`infra/cdk.json`): `grokModelo` → `GROK_MODELO`
+(`grok-4.3`), `grokUsdMEntrada` → `GROK_USD_M_ENTRADA` (1.25 USD por millón), `grokUsdMSalida` →
+`GROK_USD_M_SALIDA` (2.50), `grokTopeUsd` → `GROK_TOPE_USD` (25). Un precio inválido apaga la IA.
+
+**Qué nunca hace** (cada regla con su prueba en `tests/test_ia_adopcion.py` y `tests/test_ia_gasto.py`):
+
+- Montos, CLABE, folios, ligas, teléfonos y nombres no salen del modelo. Escribe `{monto}`, `{liga}` y
+  `{colegio}` y el código los llena (`{monto}` solo si hay cobro de prueba). Si el mensaje trae `$`, una cifra
+  con moneda («pesos», «MXN»…), una URL o dominio, un correo, 6 o más dígitos (aunque vayan con espacios o
+  guiones), un marcador que no le toca o llaves sueltas, se descarta y va la plantilla.
+- No recibe datos personales: del texto de la familia se enmascaran ligas, correos y 4 o más dígitos (también
+  separados) antes de mandarlo, y nunca van nombre, celular, CLABE ni el nombre del colegio. Si la familia escribe
+  su propio nombre en letras, ese sí viaja (no hay forma fiable de detectarlo).
+- No tumba al agente: sin llave, con el tope alcanzado, con error HTTP, tiempo límite, red caída, JSON roto o
+  fuera del catálogo, la respuesta es exactamente la de `responder_banco` (`fuente: "plantilla"`).
+- No pasa del tope (abajo).
+
+**La llave.** Va en el secreto que ya existe, `inscrito/pey`, como `grokApiKey` (la Lambda la ve como
+`GROK_API_KEY` y solo la lee de ahí; una variable de entorno con ese nombre se ignora). Se carga con el script de
+[Desplegar](#desplegar). `/api/config` nunca la muestra.
+
+**El gasto.** `ia/gasto.py` guarda un item en la tabla (`pk = ia#gasto`, `sk = grok`, `microUSD`, `llamadas`).
+Antes de cada llamada aparta lo más que puede costar (entrada estimada a 1 token cada 2 bytes + 4,000 tokens de
+salida, unos US$0.011) con una sola escritura `ADD` condicional a `microUSD <= tope − reserva`: si no cabe, no se
+llama. Al volver ajusta a lo real con los tokens que reporta la respuesta (`usage`; la salida cuenta razonamiento)
+× precio. Sin tokens reportados (tiempo límite) se queda la reserva; con error HTTP sin `usage`, cero. Dos Lambdas
+a la vez no pueden tomar el mismo hueco. La Lambda usa solo `GetItem` y `UpdateItem`, que ya tenía; la «Alarma»
+no tiene `UpdateItem`.
+
+Se lee en `GET /api/config` → `ia: {configurada, modelo, gastoUSD, topeUSD}`, o directo:
+
+```bash
+aws dynamodb get-item --table-name <Tabla> --key '{"pk":{"S":"ia#gasto"},"sk":{"S":"grok"}}'   # microUSD / 1e6 = USD
+```
+
+Para empezar de cero (al recargar créditos) se borra ese item. Para subir o bajar el tope:
+`-c grokTopeUsd=…` al desplegar. El tope cuenta lo que este stack gasta, no el saldo de la cuenta de xAI.
+
+**Probarlo con la llave real** (no se hizo: no hay llave en este entorno y está prohibido llamar al API):
+desplegar, cargar `grokApiKey` y mandar unas respuestas por `POST /api/activacion/respuesta`. Cada respuesta hace
+1 o 2 llamadas; cada solicitud pesa 1.8 a 2.3 KB (unos 500 a 700 tokens de entrada) y el modelo escribe 50 a 150
+tokens: unos US$0.001 por llamada con los precios por omisión, más los tokens de razonamiento si el modelo los
+cobra (no se sabe sin llamarlo). El peor caso por llamada es la reserva, unos US$0.011. Diez respuestas: entre
+US$0.02 y, en el peor caso, US$0.23. Verificar el precio real de `grok-4.3` en la consola de xAI y ajustarlo con
+`-c grokUsdMEntrada=… -c grokUsdMSalida=…`.

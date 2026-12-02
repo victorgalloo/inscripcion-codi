@@ -1,8 +1,10 @@
 {
-  "commit": "0797a8f",
-  "pruebas_python": 181,
+  "encargo": "hito-4-grok-adopcion",
+  "estado": "hecho",
+  "commit": "16a4b7b",
+  "pruebas_python": 228,
   "pruebas_ts": 130,
-  "recursos_cdk": 47,
+  "recursos_cdk": 48,
   "rutas": [
     "GET /api/config",
     "POST /api/demo/iniciar",
@@ -15,6 +17,7 @@
     "POST /api/demo/colegiatura/{avanzar|activar-codi|aceptar}",
     "POST /api/activacion",
     "POST /api/activacion/resultado",
+    "POST /api/activacion/respuesta",
     "POST /webhooks/codi",
     "GET /agente/oferta.json",
     "GET /api/agente/oferta.json",
@@ -39,35 +42,47 @@
     "POST /webhooks/pey/{sitioId}",
     "GET /* (public/ desde S3 por CloudFront)"
   ],
-  "pendientes": [
-    "Desplegar (cdk bootstrap + cdk deploy) y cargar el secreto inscrito/pey: requiere sesión de AWS de Victor (hito 3)",
-    "Probar de punta a punta contra pey de pruebas: QR y push de $0.01 con el webhook real en /webhooks/codi (hito 3)",
-    "Comprobar en la nube lo que las pruebas no cubren: x-host-publico y encabezados webhook-* a través de CloudFront, PDF en base64 y la capa cryptography en arm64",
-    "WhatsApp real: registrar el endpoint del Flow y la llave pública en Meta; el envío por Cloud API y los mensajes a la familia siguen simulados (igual que en el TS)",
-    "Proveedor de timbrado real: no hay ninguno conectado (FACTURACION_PROVEEDOR=mock)",
-    "Sin dominio propio, sin bitácoras de acceso de CloudFront y sin WAF",
-    "Llamadas a modelos de IA: hito 4"
-  ],
-  "encargo": "hito-2-inscrito-aws",
-  "estado": "hecho",
   "resumen": [
-    "✓ Puerta para agentes, facturación, WhatsApp Flow y avisos de ntfy portados a Python con las mismas rutas y JSON",
-    "✓ /api/config y /webhooks/codi responden como el Worker (ntfy, flowConfigurado, agente y factura al conciliar)",
-    "✓ public/ servido por S3 privado + CloudFront (OAC) con /api/*, /webhooks/*, /cobros*, /llms.txt y /agente/* hacia la HTTP API",
-    "✓ 130 de 130 pruebas TS traducidas; aws/check.sh (181 pruebas + synth) y npm run check en verde",
-    "→ Desplegar y probar de punta a punta queda para el hito 3"
+    "✓ Grok en el agente de adopción: interpretar (banco y paso del catálogo) y redactar con marcadores; reglas primero",
+    "✓ Reglas duras con prueba: sin montos, ligas, correos, 6+ dígitos ni marcadores ajenos; texto de la familia enmascarado; respaldo exacto en plantillas",
+    "✓ Contador de gasto en DynamoDB (item ia#gasto) con reserva condicional antes de cada llamada y tope GROK_TOPE_USD=25",
+    "✓ POST /api/activacion/respuesta e ia {configurada, modelo, gastoUSD, topeUSD} en /api/config, sin la llave",
+    "✓ x-host-publico solo se cree con el secreto de origen que agrega CloudFront (x-inscrito-origen)",
+    "✓ Escuela inválida en /llms.txt y /agente/oferta.json → 400 (diferencia anotada con el TS, que da 500)",
+    "✓ test_stack.py sintetiza el stack sin red y afirma rutas, bucket privado, pago por uso, arm64/3.12 y permisos",
+    "✕ Caja «lo que contesta la familia» en public/: no se agregó (no hay pantalla de activación en public/)",
+    "✕ Nada probado contra xAI: sin llave y con candado; todo con transporte falso",
+    "→ Desplegar (otra persona), cargar grokApiKey en inscrito/pey y probar con unas respuestas reales"
+  ],
+  "pendientes": [
+    "Desplegar los cambios del hito 4 tras revisión (cdk deploy); crea el secreto de origen (+US$0.40/mes)",
+    "Cargar grokApiKey en el secreto inscrito/pey (no está en la plantilla para no regenerar el secreto)",
+    "Comprobar en la nube que CloudFront resuelva la referencia dinámica del encabezado x-inscrito-origen",
+    "Probar con la llave real: precio real de grok-4.3, tokens de razonamiento y calidad de los mensajes (sin dato hasta llamarlo)",
+    "WhatsApp real: los mensajes a la familia siguen simulados; la ruta nueva solo devuelve el texto",
+    "Proveedor de timbrado real, dominio propio, bitácoras de CloudFront y WAF (igual que en el hito 2)"
   ],
   "bloqueos": [
     {
-      "que": "Sesión de AWS para cdk bootstrap/deploy y para cargar el secreto inscrito/pey (no se desplegó nada, por candado)",
+      "que": "Llave de la API de xAI cargada como grokApiKey en inscrito/pey (no se pidió ni se usó)",
+      "para": "victor",
+      "liga": "https://console.x.ai"
+    },
+    {
+      "que": "Sesión de AWS para desplegar los cambios del hito 4 después de la revisión",
       "para": "victor",
       "liga": "https://superleads.awsapps.com/start"
     }
   ],
   "evidencia": [
-    "commit 0797a8f",
-    "aws/README.md",
-    "aws/check.sh",
-    "aws/infra/stack.py"
+    "commit fc888ce",
+    "commit b2229a8",
+    "commit 16a4b7b",
+    "aws/inscrito/ia/",
+    "aws/tests/test_ia_adopcion.py",
+    "aws/tests/test_ia_gasto.py",
+    "aws/tests/test_endurecimientos.py",
+    "aws/tests/test_stack.py",
+    "aws/README.md#grok"
   ]
 }
