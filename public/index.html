@@ -15,6 +15,7 @@
       <span class="sub">Demo · datos ficticios · <span id="proveedor">CoDi simulado</span></span>
     </div>
     <div class="modos" role="tablist" aria-label="Modo de la demo">
+      <button role="tab" id="tab-adopcion" aria-selected="false" aria-controls="modo-adopcion" hidden>Adopción</button>
       <button role="tab" id="tab-inscripcion" aria-selected="true">Inscripción</button>
       <button role="tab" id="tab-contacto" aria-selected="false">Cobrar a un contacto</button>
       <button role="tab" id="tab-colegiaturas" aria-selected="false">Colegiaturas</button>
@@ -184,6 +185,55 @@
     <section id="col-familias" class="col-familias" aria-label="Familias"></section>
   </main>
 
+  <!-- Modo «Adopción»: el equipo de agentes que acompaña a cada familia a registrarse en CoDi (public/adopcion.js).
+       Se muestra solo si /api/config trae «ia» (la Lambda de AWS; el Worker de Cloudflare no tiene estas rutas). -->
+  <main id="modo-adopcion" class="colegiaturas" hidden>
+    <style>
+      #modo-adopcion .ad-numeros { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+      #modo-adopcion .ad-cuerpo { display: grid; grid-template-columns: minmax(260px, 1fr) 380px minmax(260px, 1fr); gap: 14px; align-items: start; }
+      #modo-adopcion .ad-lista { display: flex; flex-direction: column; gap: 8px; }
+      #modo-adopcion .ad-lista button { width: 100%; text-align: left; border-radius: var(--r); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+      #modo-adopcion .ad-lista button[aria-pressed="true"] { border: 2px solid var(--verde); }
+      #modo-adopcion .ad-form { display: flex; gap: 6px; padding: 0 10px 10px; }
+      #modo-adopcion .ad-form input { flex: 1; min-width: 0; font: inherit; padding: 8px 12px; border: 1px solid var(--linea); border-radius: 999px; }
+      #modo-adopcion .ad-form input:focus { outline: 2px solid var(--verde); }
+      #modo-adopcion .ad-quien { display: block; margin-top: 4px; }
+      #modo-adopcion dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; font-size: 13px; }
+      #modo-adopcion dt { color: var(--muted); }
+      #modo-adopcion dd { margin: 0; }
+      #modo-adopcion .ad-detalle { display: flex; flex-direction: column; gap: 12px; }
+      @media (max-width: 1150px) { #modo-adopcion .ad-cuerpo { grid-template-columns: minmax(0, 1fr) 380px; } #modo-adopcion .ad-detalle { grid-column: 1 / -1; } }
+      @media (max-width: 800px) { #modo-adopcion .ad-cuerpo, #modo-adopcion .ad-numeros { grid-template-columns: minmax(0, 1fr); } }
+    </style>
+    <section class="col-top" aria-label="Agentes de adopción">
+      <div>
+        <b>Agentes de adopción · familias registradas en CoDi</b>
+        <small>Familias ficticias. Un equipo de agentes acompaña a cada familia: el de campaña le escribe primero, el de seguimiento la lleva mientras activa CoDi en su banco y el de soporte contesta sus dudas.</small>
+      </div>
+      <button id="ad-iniciar" class="primario">Cargar familias de ejemplo</button>
+    </section>
+    <div class="ad-numeros">
+      <section id="ad-embudo" class="col-resumen" aria-label="Embudo de adopción" aria-live="polite"></section>
+      <section id="ad-aparte" class="col-resumen" aria-label="No quisieron y respuestas" aria-live="polite"></section>
+    </div>
+    <div class="ad-cuerpo">
+      <section id="ad-familias" class="ad-lista" aria-label="Familias"></section>
+      <section class="telefono" aria-label="WhatsApp de la familia (simulado)">
+        <div class="chat-top">
+          <div class="avatar">A</div>
+          <div><b id="ad-titulo">Elige una familia</b><small>Agentes de adopción · Colegio Aurora (demo) · WhatsApp simulado</small></div>
+        </div>
+        <div id="ad-chat" class="chat" aria-live="polite" aria-label="Conversación"></div>
+        <div id="ad-frases" class="respuestas" aria-label="Frases de ejemplo"></div>
+        <form id="ad-form" class="ad-form" aria-label="Lo que contesta la familia">
+          <input id="ad-texto" autocomplete="off" maxlength="500" placeholder="Escribe lo que contestaría la familia" aria-label="Lo que contesta la familia por WhatsApp" />
+          <button type="submit" class="primario">Enviar</button>
+        </form>
+      </section>
+      <section id="ad-detalle" class="ad-detalle" aria-label="Lo que hizo el agente" aria-live="polite"></section>
+    </div>
+  </main>
+
   <footer>
     Código: <a href="https://github.com/victorgalloo/inscripcion-codi">github.com/victorgalloo/inscripcion-codi</a>
     · Hackatón México 2026 · SuperLeads · No es un cobro real
@@ -194,5 +244,6 @@
   <script src="/app.js" type="module"></script>
   <script src="/contacto.js" type="module"></script>
   <script src="/colegiaturas.js" type="module"></script>
+  <script src="/adopcion.js" type="module"></script>
 </body>
 </html>
