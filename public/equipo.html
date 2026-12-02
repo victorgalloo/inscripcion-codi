@@ -35,37 +35,52 @@
       border: 1px solid var(--linea); border-radius: var(--r);
       min-height: 44px; padding: 8px 14px; cursor: pointer; text-align: left;
     }
-    button:hover { border-color: var(--tinta); }
+    /* El paso del ratón solo aclara el fondo: el borde de tinta queda para lo elegido (pestaña, agente abierto). */
+    @media (hover: hover) { button:hover { background: var(--lienzo); } }
     button:focus-visible, a:focus-visible { outline: 2px solid var(--tinta); outline-offset: 2px; }
-    button:disabled { color: var(--cuerpo); cursor: default; border-style: dashed; }
+    button:disabled, button[aria-disabled="true"] { color: var(--cuerpo); cursor: default; border-style: dashed; }
     .mono { font-family: var(--mono); }
-    .rotulo { font: 500 13px/1.4 var(--mono); letter-spacing: .02em; color: var(--cuerpo); text-transform: uppercase; }
+    .rotulo { font: 500 14px/1.4 var(--mono); letter-spacing: .02em; color: var(--cuerpo); text-transform: uppercase; }
 
-    /* ── Armazón: barra izquierda · centro · actividad ── */
+    /* ── Armazón: barra izquierda · centro · actividad (las dos de los lados se quedan a la vista) ── */
     .armazon {
       display: grid; min-height: 100vh;
-      grid-template-columns: 240px minmax(0, 1fr) 320px;
+      grid-template-columns: 208px minmax(0, 1fr) 288px;
       grid-template-areas: "barra centro actividad" "pie pie pie";
       grid-template-rows: 1fr auto;
     }
-    .barra { grid-area: barra; border-right: 1px solid var(--linea); padding: 24px 16px; display: flex; flex-direction: column; gap: 20px; }
-    .centro { grid-area: centro; padding: 24px; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
-    .actividad { grid-area: actividad; border-left: 1px solid var(--linea); padding: 24px 16px; min-width: 0; }
+    .barra {
+      grid-area: barra; padding: 24px 12px; display: flex; flex-direction: column; gap: 20px;
+      position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto;
+    }
+    .centro {
+      grid-area: centro; padding: 24px 20px; display: flex; flex-direction: column; gap: 20px; min-width: 0;
+      border-left: 1px solid var(--linea); border-right: 1px solid var(--linea);
+    }
+    .actividad {
+      grid-area: actividad; padding: 24px 16px; min-width: 0;
+      position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto;
+    }
     footer { grid-area: pie; border-top: 1px solid var(--linea); padding: 16px 24px; font-size: 16px; }
 
     .marca strong { display: block; font-size: 18px; }
     .marca span { display: block; }
+    .barra nav { display: flex; flex-direction: column; gap: 8px; }
     .lista-agentes { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-    .lista-agentes button { width: 100%; display: flex; flex-direction: column; gap: 2px; }
+    .lista-agentes button {
+      width: 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+      padding: 8px 10px; white-space: nowrap;
+    }
     .lista-agentes button[aria-current="true"] { border-color: var(--tinta); font-weight: 600; }
-    .lista-agentes .rotulo { text-transform: none; }
+    .lista-agentes .corto { font-size: 14px; color: var(--cuerpo); font-weight: 400; }
 
     /* ── Arriba: la cifra grande y el embudo ── */
     .cifra { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
     .cifra .grande { font: 600 48px/1.1 var(--mono); color: var(--tinta); }
     .cifra .grande.verde { color: var(--verde); }
     .cifra h1 { font-size: 18px; }
-    .embudo { font: 15px/1.6 var(--mono); color: var(--cuerpo); }
+    .embudo { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 6px; font: 15px/1.6 var(--mono); color: var(--cuerpo); }
+    .embudo > span { white-space: nowrap; }
     .embudo b { color: var(--tinta); font-weight: 600; }
 
     /* ── Pestañas y botones de la demostración ── */
@@ -74,28 +89,41 @@
     .demo { display: flex; flex-direction: column; gap: 8px; }
     .demo .botones { display: flex; flex-wrap: wrap; gap: 8px; }
     .demo .estado { min-height: 24px; }
+    /* El resultado de un botón: un aviso con línea a la izquierda (verde y ✓ si salió bien). */
+    .demo .estado:not(:empty) { border-left: 3px solid var(--tinta); padding: 4px 0 4px 12px; color: var(--tinta); }
+    .demo .estado.ok { border-left-color: var(--verde); }
+    .demo .estado.ok::before { content: "✓ "; color: var(--verde); font-weight: 700; }
 
-    /* ── Columnas (agentes y familias) ── */
-    .columnas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
-    .columna { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-    .columna > header { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--linea); padding-bottom: 6px; }
-    .columna > header h3 { font-size: 16px; }
-    .columna .regla { font-size: 16px; color: var(--cuerpo); border-top: 1px solid var(--linea); padding-top: 6px; }
-    .vacia { font-size: 16px; color: var(--cuerpo); padding: 8px 0; }
+    /* ── Columnas (agentes y familias): las que tienen tarjetas se reparten el ancho; la vacía, angosta ── */
+    .columnas { display: flex; gap: 12px; align-items: flex-start; }
+    .columna { display: flex; flex-direction: column; gap: 8px; flex: 1 1 200px; min-width: 0; }
+    .columna.sin { flex: 0 0 auto; width: min-content; min-width: 128px; }
+    .columna > header {
+      display: flex; align-items: baseline; gap: 10px; white-space: nowrap;
+      border-bottom: 2px solid var(--tinta); padding-bottom: 6px;
+    }
+    /* El título de la columna manda: más grande y con línea de tinta; la cuenta, del mismo tamaño y junto a él. */
+    .columna > header h3, .columna > header .cuenta { font-size: 18px; font-weight: 700; line-height: 1.35; color: var(--tinta); }
+    .columna > header .cuenta { font-family: var(--mono); }
+    .columna .regla { font-size: 14px; line-height: 1.45; color: var(--cuerpo); }
+    .columna .tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+    .vacia { font-size: 16px; color: var(--cuerpo); }
     .tarjeta {
       background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--r);
       padding: 12px; display: flex; flex-direction: column; gap: 6px; width: 100%;
     }
     button.tarjeta { cursor: pointer; }
-    .tarjeta h4 { margin: 0; font-size: 16px; color: var(--tinta); }
+    .tarjeta h4 { margin: 0; font-size: 16px; font-weight: 600; color: var(--tinta); }
     .tarjeta p { font-size: 16px; }
+    .tarjeta .papel { font-size: 15px; }
     .tarjeta .ahora { color: var(--tinta); }
+    .tarjeta .pie { font-size: 14px; line-height: 1.4; font-variant-numeric: tabular-nums; color: var(--cuerpo); }
     /* Atorado: línea punteada de tinta. Necesita a una persona: línea sólida de tinta y título en negritas. */
     .tarjeta.atorado { border: 1px dashed var(--tinta); }
     .tarjeta.persona { border: 1px solid var(--tinta); }
     .tarjeta.persona h4 { font-weight: 800; }
     .tarjeta .marca-hecho { color: var(--verde); font-weight: 600; }
-    .no-quieren { font-size: 16px; }
+    .no-quieren { font-size: 16px; margin-top: 16px; }
 
     /* ── Ficha del agente ── */
     .ficha { display: flex; flex-direction: column; gap: 16px; }
@@ -106,28 +134,45 @@
     /* ── Lo que acaba de pasar ── */
     .actividad h2 { font-size: 18px; margin-bottom: 12px; }
     .hechos { list-style: none; padding: 0; display: flex; flex-direction: column; }
-    .hechos li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; padding: 10px 0; border-top: 1px solid var(--linea); }
-    .hechos li:first-child { border-top: 0; }
-    .hechos .hora { font: 13px/1.6 var(--mono); color: var(--cuerpo); white-space: nowrap; }
-    .hechos .quien { font: 500 13px/1.6 var(--mono); color: var(--tinta); }
-    .hechos .texto { grid-column: 1 / -1; color: var(--tinta); }
+    .hechos li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 10px 0; border-top: 1px solid var(--linea); }
+    .hechos li:first-child, .hechos li.dia + li { border-top: 0; }
+    .hechos li.dia { display: block; padding: 14px 0 4px; border-top: 0; border-bottom: 1px solid var(--tinta); font: 600 14px/1.4 var(--mono); color: var(--tinta); }
+    .hechos li.dia:first-child { padding-top: 0; }
+    .hechos .hora { font-size: 14px; line-height: 1.6; font-variant-numeric: tabular-nums; color: var(--cuerpo); white-space: nowrap; }
+    .hechos .quien { font-size: 14px; line-height: 1.6; font-weight: 600; color: var(--tinta); }
+    .hechos .texto { flex: 1 0 100%; color: var(--tinta); }
     .hechos .mal .texto { font-weight: 600; }
 
     @media (max-width: 1180px) {
-      .armazon { grid-template-columns: 220px minmax(0, 1fr); grid-template-areas: "barra centro" "barra actividad" "pie pie"; grid-template-rows: auto 1fr auto; }
-      .actividad { border-left: 0; border-top: 1px solid var(--linea); padding: 24px; }
-      .columnas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .armazon { grid-template-columns: 208px minmax(0, 1fr); grid-template-areas: "barra centro" "barra actividad" "pie pie"; grid-template-rows: auto 1fr auto; }
+      .centro { border-right: 0; }
+      .actividad { position: static; max-height: none; overflow: visible; border-left: 1px solid var(--linea); border-top: 1px solid var(--linea); padding: 24px; }
+      .columnas { flex-wrap: wrap; }
+      .columna { flex-basis: calc(50% - 8px); }
+      .columna.sin { flex: 1 1 calc(50% - 8px); width: auto; }
     }
     @media (max-width: 720px) {
       .armazon { display: flex; flex-direction: column; }
-      .barra { border-right: 0; border-bottom: 1px solid var(--linea); padding: 16px; gap: 12px; }
-      .lista-agentes { flex-direction: row; flex-wrap: wrap; }
-      .lista-agentes li { flex: 1 1 140px; }
-      .lista-agentes .rotulo { display: none; }
-      .centro { padding: 16px; }
-      .actividad { padding: 16px; }
-      .columnas { grid-template-columns: minmax(0, 1fr); }
+      .barra, .actividad { align-self: stretch; min-width: 0; }
+      .barra { position: static; max-height: none; overflow: visible; border-bottom: 1px solid var(--linea); padding: 16px; gap: 12px; }
+      .centro { border: 0; padding: 16px; }
+      /* Los agentes, en una sola fila que se desliza de lado. */
+      .lista-agentes { flex-direction: row; overflow-x: auto; gap: 8px; padding: 2px; margin: -2px; scrollbar-width: thin; }
+      .lista-agentes li { flex: 0 0 auto; }
+      .lista-agentes button { width: auto; }
+      .lista-agentes .corto { display: none; }
+      .actividad { border-left: 0; padding: 16px; }
+      .columnas { flex-direction: column; align-items: stretch; gap: 20px; }
+      .columna, .columna.sin { flex: 0 0 auto; width: auto; }
+      /* Columna vacía: una sola línea («Atorado · 0»). */
+      .columna.sin { gap: 0; }
+      .columna.sin > header { border-bottom-width: 1px; border-bottom-color: var(--linea); }
+      .columna.sin > header .cuenta::before { content: "· "; }
+      .columna.sin > :not(header) { display: none; }
+      .columna .tarjetas { grid-template-columns: minmax(0, 1fr); }
       .cifra .grande { font-size: 40px; }
+      .embudo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 12px; font-size: 14px; }
+      .embudo > .acumulado { grid-column: 1 / -1; }
       .demo .botones button { flex: 1 1 100%; }
       footer { padding: 16px; }
     }
