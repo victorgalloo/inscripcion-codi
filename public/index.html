@@ -32,6 +32,8 @@
       <p class="muted">Al aceptar el pago te llegan dos push: el del colegio y el de la familia.</p>
     </div>
   </header>
+  <!-- Modo real (pey): aviso de que el cobro es de verdad, de cuánto y a quién. Lo llena modo-real.js; en modo simulado queda oculto. -->
+  <p id="modo-real" role="status" hidden></p>
 
   <main id="modo-inscripcion">
     <section class="telefono" aria-label="Conversación de WhatsApp (simulada)">
@@ -250,5 +252,6 @@
   <script src="/contacto.js" type="module"></script>
   <script src="/colegiaturas.js" type="module"></script>
   <script src="/adopcion.js" type="module"></script>
+  <script src="/modo-real.js" type="module"></script>
 </body>
 </html>

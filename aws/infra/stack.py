@@ -17,8 +17,8 @@ Lambda y API Gateway en Python + DynamoDB). Todo es de pago por uso: nada cobra 
   EventBridge (cada minuto) ─► Lambda «Alarma» (inscrito.api.alarma): lo que hacía la alarma del Durable
   Object (cobros vencidos sin webhook, pasos del agente de cobranza y la factura de lo que encuentre pagado).
 
-Contexto (cdk.json o `-c`): `proveedor=pey` para la API real de pey (por omisión `mock`), `montoPrueba=0.01` y
-`beneficiario="…"` para el modo pey; `ntfyTema` / `ntfyBase` para los avisos; `facturacion=http` y
+Contexto (cdk.json o `-c`): `proveedor=pey` para la API real de pey (por omisión `mock`), con `montoPrueba=0.01` y
+`beneficiario="…"` obligatorios (validar_modo_real); `ntfyTema` / `ntfyBase` para los avisos; `facturacion=http` y
 `facturacionUrl=…` para un proveedor de timbrado (por omisión el simulado); `grokModelo`, `grokUsdMEntrada`,
 `grokUsdMSalida` y `grokTopeUsd` para Grok (modelo, USD por millón de tokens y tope de gasto). Ningún secreto va en
 el código: el secreto `inscrito/pey` se crea con `webhookSecret` aleatorio y lo demás (incluida `grokApiKey`) se
@@ -52,7 +52,8 @@ RAIZ = Path(__file__).resolve().parent.parent
 PUBLICO = RAIZ.parent / "public"
 CAPA_CRIPTO = RAIZ / "capas" / "cripto"
 FUERA_DEL_PAQUETE = ["infra", "infra/**", "tests", "tests/**", "capas", "capas/**", "cdk.out", "cdk.out/**",
-                     "*.md", "*.sh", "*.json", ".gitignore", "**/__pycache__", "**/__pycache__/**", "**/*.pyc"]
+                     "*.md", "*.sh", "*.json", ".gitignore", "**/__pycache__", "**/__pycache__/**", "**/*.pyc",
+                     "modo_real_check.py"]
 # Lo que CloudFront manda a la HTTP API (lo demás sale de S3). /agente/* es la oferta para agentes.
 RUTAS_API = ("/api/*", "/webhooks/*", "/llms.txt", "/agente/*")
 # Encabezado de origen que CloudFront agrega con un valor secreto: la Lambda solo cree x-host-publico si lo trae.
@@ -80,6 +81,23 @@ FUNCION_PAGINAS = """function handler(event) {
 }""" % json.dumps(list(PAGINAS))
 
 
+# Modo real: monto de prueba obligatorio y hasta $1.00 (la demo es pública), y el titular real de la CLABE.
+MONTO_PRUEBA_MAX = 1.0
+
+
+def validar_modo_real(monto_prueba: object, beneficiario: object) -> None:
+    """Con proveedor=pey el synth exige -c montoPrueba (0 < monto ≤ 1.00, máximo dos decimales) y
+    -c beneficiario: sin ellos la demo cobraría la cuota completa o nombraría a un titular genérico."""
+    try:
+        monto = float(str(monto_prueba))
+    except ValueError:
+        monto = float("nan")
+    if not (0 < monto <= MONTO_PRUEBA_MAX) or round(monto, 2) != monto:
+        raise ValueError(f"con proveedor=pey hace falta -c montoPrueba entre 0.01 y {MONTO_PRUEBA_MAX:.2f}")
+    if not str(beneficiario or "").strip():
+        raise ValueError("con proveedor=pey hace falta -c beneficiario=\"<titular de la CLABE>\"")
+
+
 @jsii.implements(ILocalBundling)
 class PipLocal:
     """Arma la capa con el pip local (ruedas manylinux de arm64 para Python 3.12), sin Docker. Si pip falla,
@@ -100,6 +118,8 @@ class InscritoStack(Stack):
         proveedor = self.node.try_get_context("proveedor") or "mock"
         if proveedor not in ("mock", "pey"):
             raise ValueError("proveedor debe ser mock o pey")
+        if proveedor == "pey":
+            validar_modo_real(self.node.try_get_context("montoPrueba"), self.node.try_get_context("beneficiario"))
 
         tabla = dynamodb.TableV2(
             self, "Datos",

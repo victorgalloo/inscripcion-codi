@@ -6,7 +6,8 @@ ya está en Python, la página (`public/`) sale del mismo stack y el agente de a
 (sección [Grok](#grok)). Hito «reglas»: push de colegiatura solo a quien lo aceptó, aviso de privacidad en
 `/privacidad` y el plugin de WordPress separado en `wordpress/` (sección [Reglas](#reglas-del-hackatón)). Hito
 «activación»: el embudo de adopción por familia, el respaldo sin modelo que entiende dudas, atorones y «no quiero», y
-la pestaña «Adopción» (sección [Adopción](#adopción)). El Worker
+la pestaña «Adopción» (sección [Adopción](#adopción)). Hito 5 B: la demo lista para cobrar de verdad, con el aviso
+de modo real en la página y la lista de verificación [`modo_real.md`](modo_real.md) (el cambio lo hace la gerencia). El Worker
 de Cloudflare sigue intacto y en verde (`npm run check`); esta carpeta es independiente.
 
 ```
@@ -29,8 +30,10 @@ aws/
     pagos/             tipos.py (interfaz y validaciones) · mock.py (CoDi simulado) · pey.py (cliente de pey) · fabrica.py
   capas/cripto/        requirements.txt de la capa de Lambda con `cryptography` (solo para el WhatsApp Flow)
   infra/               UN stack de CDK en Python: «Inscrito»
-  tests/               291 pruebas (unittest), sin red ni AWS (test_stack.py sintetiza el stack sin armar assets)
+  tests/               321 pruebas (unittest), sin red ni AWS (test_stack.py sintetiza el stack sin armar assets)
   check.sh             pruebas + cdk synth
+  modo_real.md         qué cambia en modo real (pey) y la lista de verificación para pasar la demo a cobro de verdad
+  modo_real_check.py   la lista hecha script, solo lectura: lee /api/config de una URL y prueba que /api/demo/* esté en 403
   RESULTADO.json       resumen del hito (commit, pruebas, recursos, rutas, pendientes)
 ```
 
@@ -245,30 +248,39 @@ trae `aceptoCobroCodi`.
 
 ## Desplegar
 
-Nada de esto se ha corrido: el stack no existe en ninguna cuenta. Hace falta una sesión de AWS de la cuenta
-donde vivirá (`aws sso login` o `aws login`) y Node para el CLI de CDK.
+El stack «Inscrito» **ya existe y está publicado desde el 1-dic-2026**, en modo simulado: la demo es su `UrlSitio`
+(https://d3fv9aox1k7lu1.cloudfront.net). Lo que sigue es el **redespliegue** (cada hito revisado, o el cambio a modo
+real): no hace falta `bootstrap` ni crear nada a mano. Hace falta una sesión de AWS de la cuenta donde vive
+(`aws sso login` o `aws login`), Node para el CLI de CDK y un checkout limpio de `hackaton-aws` (`git status` sin
+cambios: lo que esté en la carpeta es lo que se sube).
 
 ```bash
-# 1. Pruebas + synth (crea el venv con aws-cdk-lib y cryptography)
+# 1. Checkout limpio y en verde (crea el venv con aws-cdk-lib y cryptography la primera vez)
+git status --short && git pull --rebase
 aws/check.sh
 
-# 2. El CLI de CDK no está en el PATH: npx, con el python del venv como app
+# 2. El CLI de CDK no está en el PATH: npx, con el python del venv como app. En la región donde ya vive el stack
+#    (aws cloudformation describe-stacks --stack-name Inscrito --query "Stacks[0].Outputs" la confirma).
 cd aws/infra
 export JSII_RUNTIME_PACKAGE_CACHE=disabled
 APP="$HOME/.cache/inscrito-venv/bin/python app.py"
-export AWS_REGION=us-east-1                       # o la región elegida
-npx -y aws-cdk@2 bootstrap --app "$APP"           # una vez por cuenta y región
-npx -y aws-cdk@2 deploy Inscrito --app "$APP"     # demo: CoDi y timbrado simulados
+npx -y aws-cdk@2 diff Inscrito --app "$APP"       # revisar antes: qué cambia
+npx -y aws-cdk@2 deploy Inscrito --app "$APP"     # modo simulado (CoDi y timbrado simulados)
 
-# Modo pey (API real; el cobro de prueba es de $0.01 a la CLABE de pruebas):
+# Modo real (pey). Solo cuando la CLABE propia esté «Active» y el secreto cargado: ver aws/modo_real.md.
+# Sin montoPrueba (0.01 a 1.00) o sin beneficiario, el synth falla a propósito.
 npx -y aws-cdk@2 deploy Inscrito --app "$APP" -c proveedor=pey -c montoPrueba=0.01 -c beneficiario="Titular de la CLABE"
+python3 ../modo_real_check.py https://d3fv9aox1k7lu1.cloudfront.net   # solo lectura: dice si quedó en modo real
 ```
 
-Salidas del deploy: `UrlSitio` (la página y la API, `https://<id>.cloudfront.net`), `UrlApi` (API Gateway
+Los `-c` no se guardan: un redespliegue posterior **sin** `-c proveedor=pey` regresa la demo a modo simulado. El
+deploy sube `public/` a S3 e invalida CloudFront; la tabla y los secretos (`RETAIN`) conservan lo que ya tenían.
+
+Salidas del stack: `UrlSitio` (la página y la API, `https://<id>.cloudfront.net`), `UrlApi` (API Gateway
 directo), `Tabla` y `SecretoPeyArn`. El tema de ntfy está en `infra/cdk.json` (`ntfyTema`, público: quien lo
 conozca recibe los avisos de la demo; para otro tema, `-c ntfyTema=…`).
 
-**El secreto `inscrito/pey`.** El deploy lo crea con `webhookSecret` aleatorio (ya firma los webhooks de la demo
+**El secreto `inscrito/pey`.** El primer deploy lo creó con `webhookSecret` aleatorio (ya firma los webhooks de la demo
 en modo mock) y estas llaves vacías, que se llenan a mano:
 
 | Llave | Variable en la Lambda | Para qué | Cuándo |
@@ -339,11 +351,11 @@ no cobra en reposo: solo cuando una familia contesta y hay llave, con el tope de
 
 ## Lo que falta
 
-- **Desplegar y probar de punta a punta (hito 3):** bootstrap y deploy en la cuenta, cargar el secreto, ver la
-  demo por `UrlSitio`, y en modo pey: un cobro QR y un push de $0.01 contra pey de pruebas con su webhook real.
-  Comprobar ahí lo que las pruebas no pueden: que CloudFront pase `x-host-publico`, `x-inscrito-origen` (con la
-  referencia dinámica ya resuelta) y los encabezados `webhook-*`, que el PDF base64 llegue íntegro y que la capa
-  cargue en arm64.
+- **Modo real (hito 5 B, lo hace la gerencia):** el stack ya está publicado en modo simulado. Falta pasarlo a modo
+  pey cuando la CLABE propia esté «Active» y hacer el primer cobro real de $0.01 con su webhook real: pasos y
+  comprobaciones en `modo_real.md`. Comprobar ahí lo que las pruebas no pueden: que CloudFront pase los
+  encabezados `webhook-*` de pey y que el webhook real concilie el pago; y, si no quedó comprobado al publicar,
+  `x-host-publico`, `x-inscrito-origen`, el PDF base64 íntegro y la capa en arm64.
 - **WhatsApp real:** como en el TS, el Flow se recibe y responde con la criptografía de Meta, pero el envío del
   mensaje de Flow por la Cloud API y los WhatsApp a la familia (factura, cobranza) siguen simulados.
 - **Proveedor de timbrado real:** el adaptador HTTP es genérico; conectar uno es un traductor detrás de
