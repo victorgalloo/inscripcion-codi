@@ -1,5 +1,5 @@
 /**
- * Worker de «Inscripción con CoDi».
+ * Worker de «Inscrito».
  *
  *   GET  /api/config               proveedor activo y tema de ntfy para suscribirse
  *   POST /api/demo/iniciar         crea un tablero de demo (un Durable Object por visitante)

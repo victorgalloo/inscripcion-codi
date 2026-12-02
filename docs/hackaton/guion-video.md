@@ -38,8 +38,7 @@ Voz en off en primera persona del equipo.
 4. **Toma real del push en el celular** (escena 3): la de $0.01 ya funcionó el 24-nov; regrabarla con la pantalla
    dividida.
 5. **El mismo cobro con la cuenta propia en producción**, para la entrega final.
-6. **El nombre en pantalla:** la demo todavía dice «Inscripción con CoDi». La regla §6.8 pide que no suene a producto
-   oficial; tiene que decir «Inscrito».
+6. **El nombre en pantalla:** resuelto el 1-dic; la demo ya dice «Inscrito» (regla §6.8).
 
 ## Reglas del guion
 - La escena 3 no se recorta: es la que comprueba el requisito del cobro real.

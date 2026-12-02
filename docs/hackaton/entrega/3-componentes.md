@@ -22,7 +22,7 @@ entre ⟦ ⟧ depende de algo que todavía no pasa.
 - **x402**: el flujo `HTTP 402` está inspirado en ese patrón; no usa su código ni mueve criptomonedas.
 - ⟦**API de Grok**: redacta los mensajes del agente de adopción. Montos, cuentas y ligas no salen del modelo.⟧
 - **Lista de bancos con CoDi y pasos de activación**: los que publica Banxico en codi.org.mx.
-- **Asistentes de IA para programar** ⟦(Claude Code y Kiro)⟧: se usaron para escribir y revisar código, con pruebas automáticas en cada cambio.
+- **Asistentes de IA para programar** (Claude Code y Kiro): se usaron para escribir y revisar código, con pruebas automáticas en cada cambio.
 
 **Otros concursos.** El proyecto no se ha presentado en ningún otro programa o concurso.
 
@@ -35,7 +35,7 @@ entre ⟦ ⟧ depende de algo que todavía no pasa.
 |---|---|
 | Dónde corre | Se deja solo la línea que aplique: Cloudflare, AWS o las dos, según qué esté publicado el 12-dic |
 | Grok | Entra solo si queda conectado; si no, se borra la línea |
-| Asistentes de IA | Confirmar con Victor cuáles se nombran |
-| Otros concursos | Confirmar con Victor que es cierto |
-| SuperLeads | Confirmar con Victor que se nombra |
+| Asistentes de IA | Confirmado por Victor el 1-dic: se declaran Claude Code y Kiro |
+| Otros concursos | Confirmado por Victor el 1-dic: no está en ningún otro |
+| SuperLeads | Confirmado por Victor el 1-dic: se nombra |
 | Plugin de WordPress | Si se inscribe al bounty, va en su propia entrega con su propia declaración |

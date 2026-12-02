@@ -44,4 +44,4 @@ En la demo pública el chat, el banco y el timbrado son simulados; el cobro real
 | Push de $0.01 pagado el 24-nov | Transacción guardada fuera del repo | Real, a la cuenta de pruebas que publica pey |
 | Cobro real en cuenta propia | — | **Falta**: la cuenta propia en pey sigue en trámite |
 | 3,300 cobros al año | 300 familias × (1 inscripción + 10 colegiaturas) | Cálculo propio |
-| Cerca de 100 instituciones | Dato de SuperLeads | Confirmar que se quiere nombrar a SuperLeads |
+| Cerca de 100 instituciones | Dato de SuperLeads | Victor confirmó el 1-dic que se nombra a SuperLeads |

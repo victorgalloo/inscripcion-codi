@@ -1,4 +1,4 @@
-# Inscripción con CoDi
+# Inscrito
 
 **La familia paga la inscripción del colegio con CoDi®, sin comisión, desde la misma conversación de WhatsApp en la que pidió informes. El colegio la ve conciliada al instante en su tablero de admisiones y recibe un aviso push.**
 
@@ -341,7 +341,7 @@ node -e "console.log('CODI_WEBHOOK_SECRET=whsec_'+require('crypto').randomBytes(
 # modo «Cobrar a un contacto»: llave RSA (PKCS#8 en base64, una línea) y app secret de demo
 node -e "const c=require('crypto');const k=c.generateKeyPairSync('rsa',{modulusLength:2048}).privateKey.export({type:'pkcs8',format:'der'});console.log('WA_FLOW_PRIVATE_KEY='+k.toString('base64')+'\nWA_APP_SECRET='+c.randomBytes(24).toString('hex'))" >> .dev.vars
 npm run dev          # http://localhost:8787
-npm test             # 68 pruebas: firmas, conciliación, vencimiento, política, Pey, mock, ntfy, WhatsApp Flow, agentes 402
+npm test             # 130 pruebas: firmas, conciliación, vencimiento, política, Pey, mock, ntfy, WhatsApp Flow, agentes 402
 npm run typecheck
 npx wrangler deploy  # y luego: npx wrangler secret put CODI_WEBHOOK_SECRET (y WA_FLOW_PRIVATE_KEY, WA_APP_SECRET)
 ```
@@ -405,7 +405,7 @@ Qué cubre Pey como procesador, qué le falta (reembolsos, recurrentes, tarjeta 
 
 ## English summary
 
-**Inscripción con CoDi** lets a family pay a private school's enrollment fee with **CoDi** (Banxico's zero-fee instant payments) from the same WhatsApp chat where they asked for information. The school sees the payment reconciled instantly on its admissions board.
+**Inscrito** lets a family pay a private school's enrollment fee with **CoDi** (Banxico's zero-fee instant payments) from the same WhatsApp chat where they asked for information. The school sees the payment reconciled instantly on its admissions board.
 
 - **Primary flow:** the agent sends a CoDi **push payment request** to the family's phone (it already has the number from the chat). The family taps *Accept* in their banking app. A **signed webhook** then hits `POST /webhooks/codi` (Standard Webhooks, HMAC-SHA256, the same scheme Pey uses). The Worker reconciles the payment, the lead moves to *Enrolled · Paid*, and **ntfy** pushes a notification to the school; the family's notification is simulated.
 - **Fallback:** the same charge as a CoDi QR code.

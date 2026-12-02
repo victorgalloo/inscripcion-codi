@@ -2,7 +2,7 @@
   "name": "inscripcion-codi",
   "version": "0.1.0",
   "private": true,
-  "description": "Inscripción con CoDi: la familia paga la inscripción del colegio con CoDi desde WhatsApp y el colegio la ve conciliada al instante en su CRM de admisiones.",
+  "description": "Inscrito: la familia paga la inscripción del colegio con CoDi desde WhatsApp y el colegio la ve conciliada al instante en su CRM de admisiones.",
   "license": "MIT",
   "type": "module",
   "scripts": {
