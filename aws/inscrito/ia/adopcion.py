@@ -6,7 +6,8 @@ El código decide; el modelo solo entiende y redacta:
     `paso` es el número (1 a 4) de `PASOS_ACTIVAR` donde se atoró, o null. Nada fuera del catálogo.
   - `redactar(contexto)` → el siguiente mensaje para ESA familia (corto, español de México, de tú).
   - `atender(texto)` junta todo: reglas primero, Grok cuando las reglas no alcanzan y para redactar, y la
-    plantilla de hoy (`responder_banco`) en cualquier falla.
+    plantilla (`respaldo`: `responder_banco`, o volver a preguntar el banco si el texto no trae uno) en
+    cualquier falla.
 
 Reglas duras (cada una con prueba en tests/test_ia_adopcion.py):
   - Montos, CLABE, folios, ligas, teléfonos y nombres nunca salen del modelo: escribe marcadores (`{monto}`,
@@ -211,16 +212,37 @@ def _desde_reglas(texto: str) -> dict[str, Any]:
             "intencion": "dice_banco" if b else "otro"}
 
 
+SIN_BANCO = (
+    "No reconocí un banco con CoDi en tu mensaje. ¿Con qué banco pagas desde tu celular? La lista oficial de "
+    f"Banxico está aquí: {LISTA_OFICIAL}. Si el tuyo no aparece, te mando una liga de pago (transferencia o "
+    "tarjeta) y tu lugar queda apartado igual."
+)
+
+
+def respaldo(texto: str, monto_prueba_mxn: float, banco_previo: str | None = None) -> dict[str, Any]:
+    """La plantilla cuando Grok no entra (sin llave, tope, falla). Igual que `responder_banco` si el texto trae
+    un banco de la lista. Si no lo trae, las reglas no saben si nombró un banco que no está o si preguntó otra
+    cosa («¿es seguro?», «ya no quiero»): sigue con el banco que ya había dicho o vuelve a preguntar, en vez de
+    afirmar que «ese banco no aparece»."""
+    if identificar_banco(texto):
+        return responder_banco(texto, monto_prueba_mxn)
+    previo = _banco(banco_previo)
+    if previo:
+        return responder_banco(previo["nombre"], monto_prueba_mxn)
+    r = responder_banco(texto, monto_prueba_mxn)
+    return r if r["paso"] == "preguntar_banco" else {"paso": "preguntar_banco", "mensaje": SIN_BANCO}
+
+
 def atender(texto: str, ia: Adopcion | None, monto_prueba_mxn: float, colegio: str,
             banco_previo: str | None = None) -> dict[str, Any]:
     """Respuesta de `POST /api/activacion/respuesta`: lo de `responder_banco` (paso, banco?, mensaje,
     cobroPruebaMXN?) + `interpretacion` + `fuente` («grok» o «plantilla»). Nunca lanza por la IA."""
-    plantilla = {**responder_banco(texto, monto_prueba_mxn), "interpretacion": _desde_reglas(texto),
+    plantilla = {**respaldo(texto, monto_prueba_mxn, banco_previo), "interpretacion": _desde_reglas(texto),
                  "fuente": "plantilla"}
     if ia is None or not ia.configurada or not texto.strip():
         return plantilla
+    interp = plantilla["interpretacion"]
     try:
-        interp = plantilla["interpretacion"]
         if interp["banco"] is None:  # las reglas no alcanzaron
             interp = ia.interpretar(texto)
         banco = _banco(interp["banco"]) or _banco(banco_previo)
@@ -249,6 +271,9 @@ def atender(texto: str, ia: Adopcion | None, monto_prueba_mxn: float, colegio: s
         texto_ia = ia.redactar(contexto)
     except Exception as e:  # noqa: BLE001 — sin llave, tope, red, tiempo límite o respuesta inválida
         log.info("Grok no se usó (%s): plantilla", type(e).__name__)
+        # Si el modelo sí alcanzó a entender que nombró un banco y no está en la lista, se le dice eso.
+        if interp["intencion"] == "dice_banco" and interp["banco"] is None and not _banco(banco_previo):
+            return {**responder_banco(texto, monto_prueba_mxn), "interpretacion": interp, "fuente": "plantilla"}
         return plantilla
     valores = {"liga": banco["ayuda"] if banco else LISTA_OFICIAL, "colegio": colegio,
                "monto": _pesos_cortos(monto_prueba_mxn)}

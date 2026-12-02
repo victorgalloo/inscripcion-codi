@@ -118,7 +118,7 @@ class PruebasInterpretar(unittest.TestCase):
                      completion({"banco": "Banorte", "paso": True, "duda": None, "intencion": "atorado"})):
             r = atender("no me sale", GrokFalso(malo, redaccion("Hola")))
             self.assertEqual(r["fuente"], "plantilla")
-            self.assertEqual(r["mensaje"], responder_banco("no me sale", 1)["mensaje"])
+            self.assertEqual(r["mensaje"], ad.respaldo("no me sale", 1)["mensaje"])
 
     def test_si_las_reglas_reconocen_el_banco_no_se_gasta_en_interpretar(self):
         t = GrokFalso(redaccion("Banorte sí tiene CoDi. Búscalo en Pagar y toca Activar. Te mando {monto} de prueba."))
@@ -162,7 +162,7 @@ class PruebasReglasDuras(unittest.TestCase):
     def plantilla(self, mensaje_modelo, texto="tengo banorte"):
         r = atender(texto, GrokFalso(redaccion(mensaje_modelo)))
         self.assertEqual(r["fuente"], "plantilla", mensaje_modelo)
-        self.assertEqual(r["mensaje"], responder_banco(texto, 1)["mensaje"])
+        self.assertEqual(r["mensaje"], ad.respaldo(texto, 1)["mensaje"])
 
     def test_regla_cifra_de_dinero_se_descarta(self):
         for m in ("Te mando un cobro de $1 para probar.", "Son 4850 pesos.", "Cuesta 1 MXN", "Te cobro 5 USD",
@@ -220,10 +220,10 @@ class PruebasReglasDuras(unittest.TestCase):
 
 
 class PruebasRespaldo(unittest.TestCase):
-    """Si no hay llave, el modelo falla, tarda o devuelve algo inválido: exactamente lo de hoy."""
+    """Si no hay llave, el modelo falla, tarda o devuelve algo inválido: la plantilla (`respaldo`)."""
 
     def igual_que_hoy(self, texto, r):
-        hoy = responder_banco(texto, 1)
+        hoy = ad.respaldo(texto, 1)
         self.assertEqual({k: v for k, v in r.items() if k not in ("interpretacion", "fuente")}, hoy)
         self.assertEqual(r["fuente"], "plantilla")
 
@@ -244,6 +244,36 @@ class PruebasRespaldo(unittest.TestCase):
 
     def test_falla_en_redactar_tras_interpretar(self):
         self.igual_que_hoy("no me sale", atender("no me sale", GrokFalso(interp("BBVA", 1), OSError("sin red"))))
+
+    def test_con_banco_de_la_lista_o_sin_texto_es_lo_mismo_que_responder_banco(self):
+        for texto in ("tengo banorte", "bbva", "", "   "):
+            self.assertEqual(ad.respaldo(texto, 1), responder_banco(texto, 1))
+
+    def test_sin_banco_en_el_texto_no_afirma_que_el_banco_no_aparece(self):
+        for texto in ("no sé, ¿es seguro?", "ya no quiero", "no me sale", "tengo banco patito"):
+            r = ad.atender(texto, None, 1, "Colegio Aurora (demo)")
+            self.assertEqual(r["paso"], "preguntar_banco", texto)
+            self.assertEqual(r["mensaje"], ad.SIN_BANCO)
+            self.assertNotIn("Ese banco no aparece", r["mensaje"])
+            self.assertNotIn("cobroPruebaMXN", r)
+        self.assertIn(LISTA_OFICIAL, ad.SIN_BANCO)
+        self.assertNotRegex(ad.SIN_BANCO, r"\$|\d{3,}")
+
+    def test_sin_banco_en_el_texto_sigue_con_el_banco_que_ya_habia_dicho(self):
+        r = ad.atender("no sé, ¿es seguro?", None, 1, "Colegio Aurora (demo)", "Banorte")
+        self.assertEqual({k: v for k, v in r.items() if k not in ("interpretacion", "fuente")},
+                         responder_banco("Banorte", 1))
+        self.assertEqual(r["paso"], "activar")
+        # un banco previo que no es del catálogo no cuenta
+        self.assertEqual(ad.atender("ya no quiero", None, 1, "Colegio Aurora (demo)", "Banco Patito")["mensaje"],
+                         ad.SIN_BANCO)
+
+    def test_si_el_modelo_entendio_un_banco_fuera_de_la_lista_y_luego_falla_se_le_dice(self):
+        r = atender("tengo banco patito", GrokFalso(interp(None, intencion="dice_banco"), OSError("sin red")))
+        self.assertEqual(r["fuente"], "plantilla")
+        self.assertEqual(r["mensaje"], responder_banco("tengo banco patito", 1)["mensaje"])
+        self.assertEqual(r["paso"], "alternativa")
+        self.assertIn("no aparece en la lista oficial", r["mensaje"])
 
     def test_un_transporte_que_truena_no_tumba_la_ruta(self):
         app = api.App(TablaMemoria(), {"PAGOS_PROVEEDOR": "mock", **ENV}, transporte_grok=GrokFalso(RuntimeError("x")))
