@@ -1,6 +1,9 @@
 {
   "app": "python3 app.py",
   "context": {
-    "proveedor": "mock"
+    "proveedor": "mock",
+    "facturacion": "mock",
+    "ntfyTema": "inscrito-aws-lcnpkt6l62p0zaol",
+    "ntfyBase": "https://ntfy.sh"
   }
 }

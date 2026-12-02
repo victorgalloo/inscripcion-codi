@@ -1,25 +1,36 @@
 """Infraestructura de Inscrito en AWS: UN stack de CDK (requisito de los bounties de pey: AWS CDK +
-Lambda y API Gateway en Python + DynamoDB). Sustituye al stack que tenía el plugin en wordpress/aws/infra.
+Lambda y API Gateway en Python + DynamoDB). Todo es de pago por uso: nada cobra por hora.
 
-  HTTP API ─► Lambda «Api» (Python 3.12, arm64, inscrito.api.handler) ─► api.pey.mx
-     /api/*, /webhooks/codi, /cobros, /cobros/{id}, /webhooks/pey/{sitioId}
+  navegador / pey / Meta / agentes de IA
+        │  https://<id>.cloudfront.net  (un solo origen: sin CORS)
+        ▼
+  CloudFront ──── por omisión ────► S3 privado (public/, solo CloudFront lo lee: OAC)
+        │  /api/* · /webhooks/* · /cobros* · /llms.txt · /agente/*   (sin caché; Function: x-forwarded-host)
+        ▼
+  HTTP API ─► Lambda «Api» (Python 3.12, arm64, inscrito.api.handler, capa «Cripto») ─► api.pey.mx · ntfy
                        │
                        ├─► DynamoDB (una tabla pk/sk, TTL, recuperación a un punto, índice disperso «alarmas»)
-                       └─► Secrets Manager: inscrito/pey (llaves de pey de Inscrito) y paga-con-codi/* (de cada colegio)
+                       └─► Secrets Manager: inscrito/pey (llaves de Inscrito) y paga-con-codi/* (de cada colegio)
 
   EventBridge (cada minuto) ─► Lambda «Alarma» (inscrito.api.alarma): lo que hacía la alarma del Durable
-  Object (cobros vencidos sin webhook y pasos del agente de cobranza).
+  Object (cobros vencidos sin webhook, pasos del agente de cobranza y la factura de lo que encuentre pagado).
 
-Contexto: `-c proveedor=pey` para usar la API real de pey (por omisión `mock`, CoDi simulado),
-`-c montoPrueba=0.01` y `-c beneficiario="…"` para el modo pey. Ningún secreto va en el código: el secreto
-`inscrito/pey` se crea con `webhookSecret` aleatorio y las llaves de pey se cargan a mano después.
+Contexto (cdk.json o `-c`): `proveedor=pey` para la API real de pey (por omisión `mock`), `montoPrueba=0.01` y
+`beneficiario="…"` para el modo pey; `ntfyTema` / `ntfyBase` para los avisos; `facturacion=http` y
+`facturacionUrl=…` para un proveedor de timbrado (por omisión el simulado). Ningún secreto va en el código: el
+secreto `inscrito/pey` se crea con `webhookSecret` aleatorio y lo demás se carga a mano (ver aws/README.md).
 """
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
-from aws_cdk import CfnOutput, Duration, RemovalPolicy, Stack
+import jsii
+from aws_cdk import BundlingOptions, CfnOutput, Duration, Fn, ILocalBundling, RemovalPolicy, Stack
 from aws_cdk import aws_apigatewayv2 as apigw
+from aws_cdk import aws_cloudfront as cloudfront
+from aws_cdk import aws_cloudfront_origins as origins
 from aws_cdk import aws_apigatewayv2_integrations as integraciones
 from aws_cdk import aws_dynamodb as dynamodb
 from aws_cdk import aws_events as events
@@ -27,13 +38,39 @@ from aws_cdk import aws_events_targets as targets
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_logs as logs
+from aws_cdk import aws_s3 as s3
+from aws_cdk import aws_s3_deployment as s3deploy
 from aws_cdk import aws_secretsmanager as secretsmanager
 from constructs import Construct
 
-# El paquete `inscrito/` (solo biblioteca estándar; boto3 viene en el runtime de Lambda).
+# El paquete `inscrito/` (biblioteca estándar; boto3 viene en el runtime de Lambda; cryptography, en la capa).
 RAIZ = Path(__file__).resolve().parent.parent
-FUERA_DEL_PAQUETE = ["infra", "infra/**", "tests", "tests/**", "cdk.out", "cdk.out/**", "*.md", "*.sh",
-                     ".gitignore", "**/__pycache__", "**/__pycache__/**", "**/*.pyc"]
+PUBLICO = RAIZ.parent / "public"
+CAPA_CRIPTO = RAIZ / "capas" / "cripto"
+FUERA_DEL_PAQUETE = ["infra", "infra/**", "tests", "tests/**", "capas", "capas/**", "cdk.out", "cdk.out/**",
+                     "*.md", "*.sh", "*.json", ".gitignore", "**/__pycache__", "**/__pycache__/**", "**/*.pyc"]
+# Lo que CloudFront manda a la HTTP API (lo demás sale de S3). /agente/* es la oferta para agentes.
+RUTAS_API = ("/api/*", "/webhooks/*", "/cobros*", "/llms.txt", "/agente/*")
+# El Host que llega a API Gateway es el suyo: la función deja el público en x-forwarded-host para armar ligas.
+FUNCION_HOST = """function handler(event) {
+  var r = event.request;
+  r.headers['x-forwarded-host'] = { value: r.headers.host.value };
+  return r;
+}"""
+
+
+@jsii.implements(ILocalBundling)
+class PipLocal:
+    """Arma la capa con el pip local (ruedas manylinux de arm64 para Python 3.12), sin Docker. Si pip falla,
+    CDK cae en el Docker de la imagen de Lambda."""
+
+    def try_bundle(self, output_dir: str, *_args, **_kwargs) -> bool:
+        r = subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check", "--no-compile",
+                            "--platform", "manylinux_2_28_aarch64", "--platform", "manylinux2014_aarch64",
+                            "--implementation", "cp", "--python-version", "3.12", "--only-binary=:all:",
+                            "--target", f"{output_dir}/python", "-r", str(CAPA_CRIPTO / "requirements.txt")],
+                           check=False)
+        return r.returncode == 0
 
 
 class InscritoStack(Stack):
@@ -64,10 +101,13 @@ class InscritoStack(Stack):
         secreto = secretsmanager.Secret(
             self, "SecretoPey",
             secret_name="inscrito/pey",
-            description="Llaves de pey de Inscrito: peyApiKey, bankAccountId, celularPrueba (se cargan a mano) "
-                        "y webhookSecret (secreto Standard Webhooks; en modo mock firma los webhooks simulados).",
+            description="Secretos de Inscrito. webhookSecret (Standard Webhooks; en modo mock firma los webhooks "
+                        "simulados) se genera; lo demás se carga a mano: peyApiKey, bankAccountId, celularPrueba, "
+                        "ntfyToken, waFlowPrivateKey, waAppSecret, facturacionApiKey, facturacionWebhookSecret.",
             generate_secret_string=secretsmanager.SecretStringGenerator(
-                secret_string_template=json.dumps({"peyApiKey": "", "bankAccountId": "", "celularPrueba": ""}),
+                secret_string_template=json.dumps({k: "" for k in (
+                    "peyApiKey", "bankAccountId", "celularPrueba", "ntfyToken", "waFlowPrivateKey", "waAppSecret",
+                    "facturacionApiKey", "facturacionWebhookSecret")}),
                 generate_string_key="webhookSecret",
                 # 44 caracteres alfanuméricos: base64 válido para la llave HMAC.
                 exclude_punctuation=True, include_space=False, password_length=44,
@@ -75,13 +115,32 @@ class InscritoStack(Stack):
             removal_policy=RemovalPolicy.RETAIN,
         )
 
-        entorno = {"TABLA": tabla.table_name, "SECRETO_PEY_ARN": secreto.secret_arn, "PAGOS_PROVEEDOR": proveedor}
-        for contexto, variable in (("montoPrueba", "PEY_MONTO_PRUEBA_MXN"), ("beneficiario", "PEY_BENEFICIARIO")):
+        facturacion = self.node.try_get_context("facturacion") or "mock"
+        if facturacion not in ("mock", "http"):
+            raise ValueError("facturacion debe ser mock o http")
+        entorno = {"TABLA": tabla.table_name, "SECRETO_PEY_ARN": secreto.secret_arn, "PAGOS_PROVEEDOR": proveedor,
+                   "FACTURACION_PROVEEDOR": facturacion}
+        for contexto, variable in (("montoPrueba", "PEY_MONTO_PRUEBA_MXN"), ("beneficiario", "PEY_BENEFICIARIO"),
+                                   ("ntfyTema", "NTFY_TEMA"), ("ntfyBase", "NTFY_BASE"),
+                                   ("facturacionUrl", "FACTURACION_URL")):
             if self.node.try_get_context(contexto):
                 entorno[variable] = str(self.node.try_get_context(contexto))
         codigo = lambda_.Code.from_asset(str(RAIZ), exclude=FUERA_DEL_PAQUETE)
+        # cryptography (RSA-OAEP y AES-GCM del WhatsApp Flow): la biblioteca estándar no los trae.
+        cripto = lambda_.LayerVersion(
+            self, "Cripto",
+            description="cryptography para el WhatsApp Flow de Inscrito (Python 3.12, arm64)",
+            compatible_runtimes=[lambda_.Runtime.PYTHON_3_12],
+            compatible_architectures=[lambda_.Architecture.ARM_64],
+            code=lambda_.Code.from_asset(str(CAPA_CRIPTO), bundling=BundlingOptions(
+                image=lambda_.Runtime.PYTHON_3_12.bundling_image,
+                platform="linux/arm64",
+                command=["bash", "-c", "pip install --no-compile -r requirements.txt -t /asset-output/python"],
+                local=PipLocal(),
+            )),
+        )
 
-        def funcion(nombre: str, handler: str, timeout: int) -> lambda_.Function:
+        def funcion(nombre: str, handler: str, timeout: int, capas: list | None = None) -> lambda_.Function:
             return lambda_.Function(
                 self, nombre,
                 runtime=lambda_.Runtime.PYTHON_3_12,
@@ -91,11 +150,12 @@ class InscritoStack(Stack):
                 timeout=Duration.seconds(timeout),
                 memory_size=256,
                 environment=entorno,
+                layers=capas or [],
                 log_group=logs.LogGroup(self, f"Bitacora{nombre}", retention=logs.RetentionDays.ONE_MONTH,
                                         removal_policy=RemovalPolicy.DESTROY),
             )
 
-        api_fn = funcion("Api", "inscrito.api.handler", 20)
+        api_fn = funcion("Api", "inscrito.api.handler", 20, [cripto])
         alarma_fn = funcion("Alarma", "inscrito.api.alarma", 60)
 
         # Permisos mínimos: solo las operaciones que usa almacen.py, sin Scan ni escrituras por lote.
@@ -120,17 +180,78 @@ class InscritoStack(Stack):
 
         api = apigw.HttpApi(self, "HttpApi", api_name="inscrito")
         integracion = integraciones.HttpLambdaIntegration("Lambda", api_fn)
-        for ruta, metodos in (("/api/{proxy+}", [apigw.HttpMethod.GET, apigw.HttpMethod.POST]),
-                              ("/webhooks/codi", [apigw.HttpMethod.POST]),
-                              ("/cobros", [apigw.HttpMethod.POST]),
-                              ("/cobros/{id}", [apigw.HttpMethod.GET]),
-                              ("/webhooks/pey/{sitioId}", [apigw.HttpMethod.POST])):
+        get, post = apigw.HttpMethod.GET, apigw.HttpMethod.POST
+        for ruta, metodos in (("/api/{proxy+}", [get, post]),
+                              ("/webhooks/codi", [post]),
+                              ("/webhooks/facturacion", [post]),
+                              ("/webhooks/whatsapp-flow", [post]),
+                              ("/llms.txt", [get]),
+                              ("/agente/oferta.json", [get]),
+                              ("/cobros", [post]),
+                              ("/cobros/{id}", [get]),
+                              ("/webhooks/pey/{sitioId}", [post])):
             api.add_routes(path=ruta, methods=metodos, integration=integracion)
         # Tope de peticiones por segundo para todo el API (la demo es pública).
         etapa = api.default_stage.node.default_child
         etapa.default_route_settings = apigw.CfnStage.RouteSettingsProperty(
             throttling_burst_limit=50, throttling_rate_limit=20)
 
+        # ───────── la página: S3 privado + CloudFront, con la API en el mismo origen ─────────
+        pagina = s3.Bucket(
+            self, "Pagina",
+            block_public_access=s3.BlockPublicAccess.BLOCK_ALL,
+            encryption=s3.BucketEncryption.S3_MANAGED,
+            enforce_ssl=True,
+            object_ownership=s3.ObjectOwnership.BUCKET_OWNER_ENFORCED,
+            # Solo guarda public/ (se vuelve a subir en cada deploy): se puede borrar con el stack.
+            removal_policy=RemovalPolicy.DESTROY,
+            auto_delete_objects=True,
+        )
+        host = cloudfront.Function(
+            self, "HostPublico",
+            code=cloudfront.FunctionCode.from_inline(FUNCION_HOST),
+            runtime=cloudfront.FunctionRuntime.JS_2_0,
+            comment="Copia el Host público a x-forwarded-host para la Lambda de Inscrito",
+        )
+        origen_api = origins.HttpOrigin(
+            Fn.select(2, Fn.split("/", api.api_endpoint)),  # <id>.execute-api.<región>.amazonaws.com
+            protocol_policy=cloudfront.OriginProtocolPolicy.HTTPS_ONLY,
+        )
+        a_la_api = cloudfront.BehaviorOptions(
+            origin=origen_api,
+            viewer_protocol_policy=cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
+            allowed_methods=cloudfront.AllowedMethods.ALLOW_ALL,
+            cache_policy=cloudfront.CachePolicy.CACHING_DISABLED,
+            # Todo lo del visitante menos Host (API Gateway exige el suyo): cuerpo, query y encabezados
+            # webhook-* / X-Hub-Signature-256 llegan intactos.
+            origin_request_policy=cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+            function_associations=[cloudfront.FunctionAssociation(
+                function=host, event_type=cloudfront.FunctionEventType.VIEWER_REQUEST)],
+        )
+        distribucion = cloudfront.Distribution(
+            self, "Sitio",
+            comment="Inscrito: página (S3) y API (HTTP API) en el mismo origen",
+            default_root_object="index.html",
+            price_class=cloudfront.PriceClass.PRICE_CLASS_100,
+            http_version=cloudfront.HttpVersion.HTTP2_AND_3,
+            default_behavior=cloudfront.BehaviorOptions(
+                origin=origins.S3BucketOrigin.with_origin_access_control(pagina),
+                viewer_protocol_policy=cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+                cache_policy=cloudfront.CachePolicy.CACHING_OPTIMIZED,
+                response_headers_policy=cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
+                compress=True,
+            ),
+            additional_behaviors={ruta: a_la_api for ruta in RUTAS_API},
+        )
+        s3deploy.BucketDeployment(
+            self, "SubirPagina",
+            sources=[s3deploy.Source.asset(str(PUBLICO))],
+            destination_bucket=pagina,
+            distribution=distribucion,
+            distribution_paths=["/*"],
+        )
+
+        CfnOutput(self, "UrlSitio", value=f"https://{distribucion.distribution_domain_name}")
         CfnOutput(self, "UrlApi", value=api.api_endpoint)
         CfnOutput(self, "Tabla", value=tabla.table_name)
         CfnOutput(self, "SecretoPeyArn", value=secreto.secret_arn)
