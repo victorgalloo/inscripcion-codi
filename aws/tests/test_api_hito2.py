@@ -23,6 +23,7 @@ AHORA_MS = 1_800_000_000_000
 PEM = rsa.generate_private_key(public_exponent=65537, key_size=2048).private_bytes(
     serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
 HOST = "d111111abcdef8.cloudfront.net"
+ORIGEN_SECRETO = "origen-secreto-de-pruebas-0123456789"
 
 
 class NtfyFalso:
@@ -44,7 +45,7 @@ class FacturacionCaida(FacturacionMock):
 def evento(metodo, ruta, cuerpo=None, consulta="", enc=None, crudo=None):
     return {"rawPath": ruta, "rawQueryString": consulta, "requestContext": {"http": {"method": metodo}},
             "headers": {"content-type": "application/json", "host": "abc123.execute-api.us-east-1.amazonaws.com",
-                        "x-host-publico": HOST, **(enc or {})},
+                        "x-host-publico": HOST, api.ENCABEZADO_ORIGEN: ORIGEN_SECRETO, **(enc or {})},
             "body": crudo if crudo is not None else (json.dumps(cuerpo) if cuerpo is not None else None)}
 
 
@@ -53,7 +54,7 @@ class Base(unittest.TestCase):
         self.ntfy = NtfyFalso()
         self.env = {"PAGOS_PROVEEDOR": "mock", "CODI_WEBHOOK_SECRET": SECRETO, "NTFY_TEMA": "inscrito-pruebas",
                     "NTFY_BASE": "https://ntfy.ejemplo.invalid", "WA_FLOW_PRIVATE_KEY": PEM, "WA_APP_SECRET": "app-secret-pruebas",
-                    "FACTURACION_WEBHOOK_SECRET": SECRETO_FACTURAS}
+                    "FACTURACION_WEBHOOK_SECRET": SECRETO_FACTURAS, "ORIGEN_SECRETO": ORIGEN_SECRETO}
         self.armar()
 
     def armar(self, **kw):

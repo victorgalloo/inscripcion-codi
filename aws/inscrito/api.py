@@ -12,6 +12,8 @@ mismas rutas y mismo JSON, para que `public/` funcione igual (servido por CloudF
   POST /api/demo/colegiatura/{avanzar|activar-codi|aceptar}
   POST /api/activacion                NUEVA (el Worker no la tenía): la familia dice su banco → guía para activar CoDi
   POST /api/activacion/resultado      NUEVA: mensaje tras el cobro de prueba
+  POST /api/activacion/respuesta      NUEVA: lo que contesta la familia → interpretación + siguiente mensaje (Grok
+                                      con tope de gasto, o la plantilla de siempre; ver ia/adopcion.py)
   POST /webhooks/codi                 webhook de pey: firma, webhook-id, monto y referencia → concilia, factura y
                                       avisa por ntfy
 Puerta para agentes (agente.py):
@@ -34,6 +36,7 @@ Durable Object (ver tablero.py).
 from __future__ import annotations
 
 import base64
+import hmac
 import json
 import logging
 import math
@@ -64,6 +67,9 @@ from .demo import CELULAR_DEMO, CONTACTOS_DEMO, ESCUELA_DEMO, VIGENCIA_SEGUNDOS
 from .facturacion.fabrica import crear_facturacion, secreto_webhook_facturacion
 from .facturacion.tipos import texto_js
 from .facturas import rutas_facturas, webhook_facturacion
+from .ia import grok as ia_grok
+from .ia.adopcion import Adopcion, atender
+from .ia.gasto import Gasto, GastoDynamo, GastoMemoria
 from .mensajes import AVISO_PRIVACIDAD, mensaje_antes_del_cobro, pesos
 from .modo import beneficiario_segun_modo, celular_destino, cuota_segun_modo, numero_js
 from .pagos.fabrica import crear_pagos, secreto_webhook
@@ -81,6 +87,8 @@ log = logging.getLogger("inscrito.api")
 
 ESCUELA_RE = re.compile(r"^demo-[a-z0-9]{8,24}$")
 # Host público (lo pone la CloudFront Function en x-host-publico) o el de API Gateway.
+# CloudFront agrega este encabezado de origen con ORIGEN_SECRETO; sin él, x-host-publico no se cree.
+ENCABEZADO_ORIGEN = "x-inscrito-origen"
 HOST_RE = re.compile(r"[A-Za-z0-9.-]+(:[0-9]{1,5})?")
 TEXTO = "text/plain; charset=utf-8"
 
@@ -102,10 +110,19 @@ def _numero(v: Any) -> float:
     return numero_js(v)
 
 
-def _origen(enc: Mapping[str, str]) -> str:
+def de_cloudfront(enc: Mapping[str, str], secreto: str | None) -> bool:
+    """True solo si la petición trae el encabezado de origen que pone CloudFront con el valor secreto."""
+    recibido = enc.get(ENCABEZADO_ORIGEN)
+    return bool(secreto and recibido) and hmac.compare_digest(recibido.encode(), secreto.encode())
+
+
+def _origen(enc: Mapping[str, str], secreto: str | None = None) -> str:
     """`new URL(req.url).origin`. Detrás de CloudFront el Host que llega es el de API Gateway: el público
-    viene en x-host-publico. Si no hay un host válido, las ligas quedan relativas («/llms.txt»)."""
-    host = (enc.get("x-host-publico") or enc.get("host") or "").split(",")[0].strip()
+    viene en x-host-publico, que solo se cree si la petición trae el secreto de origen de CloudFront (quien
+    llame directo a la HTTP API no puede cambiar las ligas). Si no hay un host válido, las ligas quedan
+    relativas («/llms.txt»)."""
+    publico = enc.get("x-host-publico") if de_cloudfront(enc, secreto) else None
+    host = (publico or enc.get("host") or "").split(",")[0].strip()
     if not HOST_RE.fullmatch(host):
         return ""
     proto = (enc.get("x-forwarded-proto") or "https").split(",")[0].strip()
@@ -125,7 +142,9 @@ class App:
                  pagos: Callable[[Mapping[str, Any]], Any] | None = None,
                  facturacion: Callable[[Mapping[str, Any]], Any] | None = None,
                  transporte_ntfy: Callable | None = None,
-                 esperar: Callable[[int], None] | None = None):
+                 esperar: Callable[[int], None] | None = None,
+                 gasto_ia: Gasto | None = None,
+                 transporte_grok: ia_grok.Transporte | None = None):
         self.tabla = tabla
         self.env = env
         self.plugin = servicio_plugin
@@ -135,7 +154,17 @@ class App:
         self.facturacion = facturacion or (lambda e: crear_facturacion(e, ahora=lambda: self.ahora_ms() // 1000))
         self.transporte_ntfy = transporte_ntfy or transporte_urllib
         self.esperar = esperar
+        self.gasto_ia = gasto_ia or GastoMemoria()
+        self.transporte_grok = transporte_grok or ia_grok.transporte_urllib
+        self._adopcion: Adopcion | None = None
         self._llaves: tuple[str, Any, Any] | None = None  # (pem, privada, pública) del WhatsApp Flow
+
+    @property
+    def adopcion(self) -> Adopcion:
+        # Al primer uso: así la llave de Grok (en el secreto) se lee solo cuando hace falta.
+        if self._adopcion is None:
+            self._adopcion = Adopcion(self.env, self.gasto_ia, self.transporte_grok)
+        return self._adopcion
 
     def tablero(self, escuela: str) -> Tablero:
         return Tablero(self.tabla, escuela, self.env, ahora_ms=self.ahora_ms, pagos=self.pagos,
@@ -151,7 +180,7 @@ class App:
         cuerpo = evento.get("body") or ""
         if evento.get("isBase64Encoded"):
             cuerpo = base64.b64decode(cuerpo).decode()
-        origen = _origen(enc)
+        origen = _origen(enc, self.env.get("ORIGEN_SECRETO"))
         try:
             if ruta == "/webhooks/codi":
                 return self.webhook_codi(enc, cuerpo, origen) if metodo == "POST" else respuesta({"error": "Usa POST"}, 405)
@@ -171,7 +200,7 @@ class App:
             if ruta == "/llms.txt":
                 if metodo != "GET":
                     return respuesta({"error": "Usa GET"}, 405)
-                escuela = validar_escuela_agente(consulta.get("escuela"))
+                escuela = _escuela_agente(consulta.get("escuela"))
                 return respuesta(construir_llms_txt(self.env, origen, self.tablero(escuela).estado()["leads"]), tipo=TEXTO)
             partes = [p for p in ruta.split("/") if p]
             if self.plugin is not None:
@@ -188,7 +217,7 @@ class App:
             return respuesta({"error": str(e)}, 500)
 
     def _oferta(self, consulta: dict[str, str], origen: str) -> dict[str, Any]:
-        escuela = validar_escuela_agente(consulta.get("escuela"))
+        escuela = _escuela_agente(consulta.get("escuela"))
         leads = self.tablero(escuela).estado()["leads"]
         return respuesta(construir_oferta_agente(self.env, origen, leads, escuela))
 
@@ -389,7 +418,20 @@ class App:
                             "webhookConfigurado": bool(env.get("FACTURACION_WEBHOOK_SECRET"))},
             "agente": {"protocolo": "x402-codi-mxn", "ofertaUrl": "/agente/oferta.json", "llmsTxtUrl": "/llms.txt",
                        "apartarUrl": "/api/agente/apartar", "inscripcionUrl": "/api/inscripcion"},
+            "ia": self._config_ia(),
         }
+
+    def _config_ia(self) -> dict[str, Any]:
+        """Si hay Grok, qué modelo, cuánto se lleva gastado y el tope. Nunca la llave."""
+        ia = self.adopcion
+        cfg = ia.cfg or {}
+        try:
+            gasto = round(self.gasto_ia.actual() / 1_000_000, 4)
+        except Exception:  # noqa: BLE001 — si no se puede leer el contador, /api/config sigue
+            log.exception("No se pudo leer el gasto de Grok")
+            gasto = None
+        return {"configurada": ia.configurada, "modelo": cfg.get("modelo"), "gastoUSD": gasto,
+                "topeUSD": cfg.get("topeUSD")}
 
     def api(self, metodo: str, ruta: str, consulta: dict[str, str], cuerpo: str, enc: dict[str, str] | None = None,
             origen: str = "") -> dict[str, Any]:
@@ -436,6 +478,12 @@ class App:
             if resultado not in ("pagado", "rechazado", "vencido"):
                 raise ErrorHttp(400, "resultado debe ser pagado, rechazado o vencido")
             return respuesta({"mensaje": mensaje_tras_prueba(resultado)})
+        if ruta == "/api/activacion/respuesta":
+            texto, banco = body.get("texto"), body.get("banco")
+            if texto is not None and not isinstance(texto, str):
+                raise ErrorHttp(400, "texto debe ser texto")
+            return respuesta(atender(texto or "", self.adopcion, self._monto_prueba(), ESCUELA_DEMO["nombre"],
+                                     banco if isinstance(banco, str) else None))
 
         if ruta == "/api/demo/aceptar" and not body.get("escuela") and (body.get("payment_token") or body.get("token")):
             d = desglosar_token_pago(texto_js(body["payment_token"] if body.get("payment_token") is not None else body["token"]))
@@ -620,6 +668,14 @@ def _estado_aviso(a: dict[str, Any]) -> str:
     return f"HTTP {a['status']}" if a["status"] else f"error: {a.get('error') or ''}"
 
 
+def _escuela_agente(v: Any) -> str:
+    """Escuela de /llms.txt y /agente/oferta.json: inválida → 400 con el mensaje (el Worker responde 500)."""
+    try:
+        return validar_escuela_agente(v)
+    except ValueError as e:
+        raise ErrorHttp(400, str(e)) from e
+
+
 def _escuela(v: Any) -> str:
     e = str(v if v is not None else "")
     if not ESCUELA_RE.match(e):
@@ -637,7 +693,8 @@ class EnvLambda(Mapping):
     SECRETOS = {"CODI_WEBHOOK_SECRET": "webhookSecret", "PEY_API_KEY": "peyApiKey",
                 "PEY_BANK_ACCOUNT_ID": "bankAccountId", "PEY_CELULAR_PRUEBA": "celularPrueba",
                 "NTFY_TOKEN": "ntfyToken", "WA_FLOW_PRIVATE_KEY": "waFlowPrivateKey", "WA_APP_SECRET": "waAppSecret",
-                "FACTURACION_API_KEY": "facturacionApiKey", "FACTURACION_WEBHOOK_SECRET": "facturacionWebhookSecret"}
+                "FACTURACION_API_KEY": "facturacionApiKey", "FACTURACION_WEBHOOK_SECRET": "facturacionWebhookSecret",
+                "GROK_API_KEY": "grokApiKey"}
 
     def __init__(self, base: Mapping[str, str], leer_secreto: Callable[[], dict[str, str]]):
         self._base = {k: v for k, v in base.items() if k not in self.SECRETOS}
@@ -692,7 +749,9 @@ VARIABLES = ("PAGOS_PROVEEDOR", "PEY_MONTO_PRUEBA_MXN", "PEY_BENEFICIARIO", "NTF
              "FACTURACION_PROVEEDOR", "FACTURACION_URL", "FACTURACION_AUTH_CABECERA", "FACTURACION_AUTH_PREFIJO",
              "FACTURACION_RUTA_EMITIR", "FACTURACION_RUTA_CONSULTAR", "FACTURACION_RUTA_CANCELAR",
              "FACTURACION_RUTA_ARCHIVO", "FACTURACION_EMISOR_RFC", "FACTURACION_EMISOR_NOMBRE",
-             "FACTURACION_EMISOR_REGIMEN", "FACTURACION_EMISOR_CP", "FACTURACION_CLAVES_PRODSERV")
+             "FACTURACION_EMISOR_REGIMEN", "FACTURACION_EMISOR_CP", "FACTURACION_CLAVES_PRODSERV",
+             "GROK_BASE", "GROK_MODELO", "GROK_USD_M_ENTRADA", "GROK_USD_M_SALIDA", "GROK_TOPE_USD",
+             "ORIGEN_SECRETO")
 
 _app: App | None = None
 
@@ -703,7 +762,8 @@ def _armar() -> App:  # pragma: no cover — solo en Lambda
         tabla = TablaDynamo(os.environ["TABLA"])
         base = {k: os.environ[k] for k in VARIABLES if os.environ.get(k)}
         env = EnvLambda({"PAGOS_PROVEEDOR": "mock", **base}, _leer_secreto_pey)
-        _app = App(tabla, env, plugin.Servicio(tabla, _credenciales_plugin()))
+        _app = App(tabla, env, plugin.Servicio(tabla, _credenciales_plugin()),
+                   gasto_ia=GastoDynamo(os.environ["TABLA"]))
     return _app
 
 
