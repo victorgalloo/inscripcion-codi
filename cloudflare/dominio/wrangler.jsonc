@@ -1,0 +1,13 @@
+{
+  // Solo los nombres: hackathoncodi.superleads.mx (la demo) y hackathoncodibackend.superleads.mx (el panel «Equipo»)
+  // → Inscrito en AWS (CloudFront). Nada se guarda aquí. Ver README.md.
+  "name": "hackathoncodi",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "hackathoncodi.superleads.mx", "custom_domain": true },
+    { "pattern": "hackathoncodibackend.superleads.mx", "custom_domain": true }
+  ],
+  "vars": { "ORIGEN": "https://d3fv9aox1k7lu1.cloudfront.net" }
+}
