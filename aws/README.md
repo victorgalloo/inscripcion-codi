@@ -1,23 +1,71 @@
-# Inscrito en AWS (Python · Lambda + API Gateway · DynamoDB · CDK)
+# Inscrito en AWS (Python · Lambda + API Gateway · DynamoDB · S3 + CloudFront · CDK)
 
-Port del núcleo de Inscrito (`src/`, TypeScript sobre Cloudflare) al stack que piden los bounties de pey:
-**AWS CDK**, **Lambda + API Gateway con funciones en Python** y **DynamoDB**. Es el hito 1 de 5. El Worker de
-Cloudflare sigue intacto y en verde (`npm run check`); esta carpeta es independiente.
+Port de Inscrito (`src/`, TypeScript sobre Cloudflare) al stack que piden los bounties de pey: **AWS CDK**,
+**Lambda + API Gateway con funciones en Python** y **DynamoDB**. Hitos 1 y 2 de 5: todo el producto del Worker
+ya está en Python, y la página (`public/`, sin cambios) sale del mismo stack. El Worker de Cloudflare sigue
+intacto y en verde (`npm run check`); esta carpeta es independiente.
 
 ```
 aws/
-  inscrito/            el paquete de la Lambda (solo biblioteca estándar; boto3 viene en el runtime)
+  inscrito/            el paquete de la Lambda (biblioteca estándar; boto3 viene en el runtime)
     api.py             handler de la HTTP API (payload 2.0) y handler de la alarma (EventBridge)
-    tablero.py         el tablero de admisiones (antes Durable Object `Tablero`)
+    tablero.py         el tablero de admisiones (antes Durable Object `Tablero`), con factura y flow_token
     almacen.py         DynamoDB (TablaDynamo) y la misma interfaz en memoria (TablaMemoria) para pruebas
-    plugin.py          backend del plugin de WordPress «Paga con CoDi» (antes wordpress/aws/cobros/app.py)
+    plugin.py          backend del plugin de WordPress «Paga con CoDi»
+    agente.py          puerta para agentes de IA: 402 CoDi, /agente/oferta.json, /llms.txt
+    facturador.py      agente facturador (CFDI 4.0): un pago = una factura, reintentos, sustitución
+    facturas.py        rutas /api/facturas* y /webhooks/facturacion
+    facturacion/       tipos.py (contrato) · mock.py (timbrado simulado) · proveedor_http.py (cualquier PAC) · fabrica.py
+    whatsapp_flow.py   endpoint del WhatsApp Flow (firma de Meta, RSA-OAEP + AES-128-GCM) y su formulario
+    avisos.py          avisos por ntfy (antes ntfy.ts)
+    respuestas.py      respuestas de API Gateway con el mismo JSON que el Worker
     conciliacion.py · vencimiento.py · cobranza.py · agenda_cobranza.py · activacion.py
     mensajes.py · modo.py · webhooks.py · demo.py · qr.py
     pagos/             tipos.py (interfaz y validaciones) · mock.py (CoDi simulado) · pey.py (cliente de pey) · fabrica.py
+  capas/cripto/        requirements.txt de la capa de Lambda con `cryptography` (solo para el WhatsApp Flow)
   infra/               UN stack de CDK en Python: «Inscrito»
-  tests/               114 pruebas (unittest), sin red ni AWS
+  tests/               181 pruebas (unittest), sin red ni AWS
   check.sh             pruebas + cdk synth
+  RESULTADO.json       resumen del hito (commit, pruebas, recursos, rutas, pendientes)
 ```
+
+## El stack «Inscrito»
+
+```
+  navegador · pey · Meta · agentes de IA
+        │  https://<id>.cloudfront.net   (un solo origen: el navegador no necesita CORS)
+        ▼
+  CloudFront ── por omisión ───────────────► S3 privado: public/ (solo CloudFront lo lee, con OAC)
+     │  /api/* · /webhooks/* · /cobros* · /llms.txt · /agente/*
+     │  sin caché · todo el request menos Host · CloudFront Function: Host público → x-forwarded-host
+     ▼
+  HTTP API (API Gateway, tope 20 req/s, ráfaga 50)
+     ▼
+  Lambda «Api»  Python 3.12 · arm64 · inscrito.api.handler · capa «Cripto» (cryptography)
+     ├─► DynamoDB: una tabla pk/sk, bajo demanda, TTL, recuperación a un punto, índice disperso «alarmas»
+     ├─► Secrets Manager: inscrito/pey (secretos de Inscrito) y paga-con-codi/* (cada colegio del plugin)
+     └─► salida a internet: api.pey.mx · ntfy · proveedor de timbrado (solo si FACTURACION_PROVEEDOR=http)
+
+  EventBridge (cada minuto) ─► Lambda «Alarma» (inscrito.api.alarma): cobros vencidos sin webhook, pasos del
+                                agente de cobranza y la factura de lo que encuentre pagado
+  Despliegue: BucketDeployment sube public/ a S3 e invalida CloudFront (Lambda que solo corre al desplegar)
+```
+
+`cdk synth` da **47 recursos**: 1 CloudFront::Distribution, 1 CloudFront::Function, 1 CloudFront::OriginAccessControl,
+1 S3::Bucket + 1 S3::BucketPolicy, 1 ApiGatewayV2::Api + Stage + Integration + 9 Route, 4 Lambda::Function (Api,
+Alarma y las dos de CDK para subir la página y vaciar el bucket al borrar), 2 Lambda::LayerVersion (Cripto y la
+AWS CLI de BucketDeployment), 10 Lambda::Permission, 4 IAM::Role + 3 IAM::Policy, 2 Logs::LogGroup, 1
+DynamoDB::GlobalTable, 1 SecretsManager::Secret, 1 Events::Rule, 1 Custom::CDKBucketDeployment y 1
+Custom::S3AutoDeleteObjects.
+
+**Por qué `cryptography`.** El endpoint del WhatsApp Flow descifra con RSA-OAEP (SHA-256) la llave AES que
+manda Meta y descifra y cifra con AES-128-GCM. La biblioteca estándar de Python tiene HMAC y SHA-256 (la firma
+`X-Hub-Signature-256` se valida con `hmac`), pero no RSA ni AES. Escribir esas primitivas a mano no es seguro,
+así que se usa `cryptography` (la que usa el ejemplo de Python de Meta), fijada en `capas/cripto/requirements.txt`.
+El stack la empaqueta como **capa de Lambda** (`Cripto`) y solo la monta en la Lambda «Api». Para armarla,
+`cdk synth` corre el pip local con ruedas `manylinux` de arm64 para Python 3.12 (sin Docker); si pip falla,
+CDK usa el Docker de la imagen de Lambda. `whatsapp_flow.py` la importa al usarla, así la Lambda «Alarma» no
+la necesita.
 
 ## Cómo se prueba
 
@@ -25,22 +73,11 @@ aws/
 aws/check.sh
 ```
 
-Corre las pruebas con `python3 -m unittest` y después `cdk synth` (con `python3 app.py`, como hace el CLI).
-`aws-cdk-lib` se instala solo la primera vez en un venv propio (`~/.cache/inscrito-venv`, o el de
-`INSCRITO_VENV`); nada global. Las pruebas no llaman a pey ni a AWS: usan el CoDi simulado, respuestas
-grabadas de pey y DynamoDB en memoria. La prueba del QR se compara además contra `qrcode-generator` en vivo
-si hay Node y `node_modules`; si no, contra huellas grabadas.
-
-Desplegar (no se ha hecho; requiere cuenta y `cdk bootstrap`):
-
-```bash
-cd aws/infra && cdk deploy                       # CoDi simulado (demo)
-cd aws/infra && cdk deploy -c proveedor=pey -c montoPrueba=0.01 -c beneficiario="Titular de la CLABE"
-```
-
-Después del primer deploy hay que cargar en Secrets Manager (`inscrito/pey`) `peyApiKey`, `bankAccountId`,
-`celularPrueba` y, en modo pey, reemplazar `webhookSecret` por el `whsec_…` que da pey. En modo mock el
-`webhookSecret` aleatorio que crea el stack ya sirve para firmar los webhooks simulados.
+Crea (la primera vez) el venv `~/.cache/inscrito-venv` (u otro con `INSCRITO_VENV`) con `aws-cdk-lib` y
+`cryptography`, corre las pruebas con `unittest` y después `cdk synth` (con `python app.py`, como hace el CLI).
+Nada se instala global. Las pruebas no llaman a pey, ni a ntfy, ni a Meta, ni a AWS: usan el CoDi simulado,
+respuestas grabadas de pey, el timbrado simulado, un transporte falso de ntfy y DynamoDB en memoria. Las del
+WhatsApp Flow cifran de verdad con una llave RSA de prueba generada al correr.
 
 ## Módulo TS → módulo Python → pruebas
 
@@ -55,62 +92,172 @@ Después del primer deploy hay que cargar en Secrets Manager (`inscrito/pey`) `p
 | `activacion.ts` | `activacion.py` | activacion: 10 | test_activacion: 10 |
 | `pagos/pey.ts` + `pagos/mock.ts` | `pagos/pey.py` + `pagos/mock.py` | pagos: 9 | test_pagos: 9 |
 | `pagos/tipos.ts` + `mensajes.ts` + `demo.ts` | `pagos/tipos.py` + `mensajes.py` + `demo.py` | politica: 8 | test_politica: 8 |
-| — (usa `whatsapp-flow.ts`) | — | cobro-contacto: 3 | 0 (hito 2) |
+| `agente.ts` | `agente.py` | agente: 4 | test_agente: 4 |
+| `facturacion/{tipos,mock,http,fabrica}.ts` + `facturas.ts` | `facturacion/{tipos,mock,proveedor_http,fabrica}.py` + `facturas.py` | facturacion: 16 | test_facturacion: 16 |
+| `facturador.ts` | `facturador.py` | facturador: 16 | test_facturador: 16 |
+| `whatsapp-flow.ts` | `whatsapp_flow.py` | whatsapp-flow: 12 | test_whatsapp_flow: 12 |
+| — (usa `whatsapp-flow.ts`) | — (usa `whatsapp_flow.py`) | cobro-contacto: 3 | test_cobro_contacto: 3 |
+| `ntfy.ts` | `avisos.py` | ntfy: 3 | test_avisos: 3 |
 | `qr.ts` (qrcode-generator) | `qr.py` | — | test_qr: 2 |
-| `tablero.ts` (Durable Object) | `tablero.py` + `almacen.py` | — | test_tablero: 11 |
-| `worker.ts` (rutas del núcleo) | `api.py` | — | test_api: 13 |
+| `tablero.ts` (Durable Object) | `tablero.py` + `almacen.py` | — | test_tablero: 11 · test_tablero_hito2: 4 |
+| `worker.ts` | `api.py` + `respuestas.py` | — | test_api: 13 · test_api_hito2: 9 |
 | `wordpress/aws/cobros/app.py` | `plugin.py` | (12 en Python) | test_plugin: 12 |
+| **Total** | | **130** | **181** |
 
-Paridad: cada caso de los 9 archivos de `test/` de los módulos portados está traducido con los mismos datos y
-las mismas expectativas (76 de 76). Los datos viajan como diccionarios con las mismas llaves del TypeScript
-(`montoMXN`, `expiraEn`, `cobrosAnteriores`…), así el JSON de la Lambda es el mismo que el del Worker.
+Paridad: cada caso de los 15 archivos de `test/` está traducido con los mismos datos y las mismas
+expectativas (130 de 130). Donde el TS usa datos de una persona real (el titular de la CLABE de pruebas de
+pey), la prueba Python usa un nombre ficticio. Las 51 pruebas de más cubren lo que en el TS no tenía prueba:
+el QR, el tablero sobre DynamoDB (escrituras simultáneas, alarma, TTL), la Lambda de punta a punta y el plugin.
+Los datos viajan como diccionarios con las mismas llaves del TypeScript (`montoMXN`, `expiraEn`, `factura`…),
+así el JSON de la Lambda es el mismo que el del Worker.
 
 ## Rutas
 
-Mismas rutas y mismo JSON que `src/worker.ts` para el núcleo: `GET /api/config`, `POST /api/demo/iniciar`,
-`GET /api/tablero`, `POST /api/leads`, `POST /api/cobros` (push o QR), `POST /api/demo/aceptar`,
-`POST /api/demo/vencer`, `POST /api/demo/colegiaturas`, `POST /api/demo/colegiatura/{avanzar,activar-codi,aceptar}`
-y `POST /webhooks/codi`. Nuevas: `POST /api/activacion` (`{texto}` → guía para activar CoDi según el banco) y
-`POST /api/activacion/resultado` (`{resultado}`), porque el Worker no tenía ruta de activación. El plugin
-(`POST /cobros`, `GET /cobros/{id}`, `POST /webhooks/pey/{sitioId}`) lo atiende la misma Lambda.
+Las mismas que `src/worker.ts`, con el mismo JSON:
+
+- **Núcleo:** `GET /api/config`, `POST /api/demo/iniciar`, `GET /api/tablero`, `POST /api/leads`,
+  `POST /api/cobros` (push o QR), `POST /api/demo/aceptar` (por `leadId`, `cobroContactoId` o `payment_token`),
+  `POST /api/demo/vencer`, `POST /api/demo/colegiaturas`, `POST /api/demo/colegiatura/{avanzar,activar-codi,aceptar}`,
+  `POST /webhooks/codi` (concilia, factura y avisa por ntfy).
+- **Agentes:** `GET /agente/oferta.json`, `GET /api/agente/oferta.json`, `GET /llms.txt`,
+  `POST /api/agente/apartar`, `POST /api/inscripcion` (402 → 200), `GET /api/agente/apartar/{token}`,
+  `GET /api/inscripcion/{token}` (o `?payment_token=`).
+- **WhatsApp Flow:** `POST /api/contactos/flow`, `POST /api/demo/flow`, `POST /webhooks/whatsapp-flow`,
+  `GET /api/whatsapp-flow/llave-publica`.
+- **Facturas:** `POST /api/facturas`, `GET /api/facturas/{id}`, `GET /api/facturas/{id}/pdf|xml`,
+  `POST /api/facturas/{id}/cancelar`, `POST /api/facturas/datos-fiscales`, `POST /webhooks/facturacion`.
+- **Nuevas (el Worker no las tenía):** `POST /api/activacion` (`{texto}` → guía para activar CoDi según el
+  banco) y `POST /api/activacion/resultado` (`{resultado}`).
+- **Plugin de WordPress:** `POST /cobros`, `GET /cobros/{id}`, `POST /webhooks/pey/{sitioId}`.
+
+`public/` no cambió: ninguna ruta lo obligó.
 
 ## Qué cambió respecto al Worker (y por qué)
 
 - **Durable Object → DynamoDB.** El tablero de cada escuela es un item (`pk = escuela#<id>`, `sk = tablero`)
   con los mismos datos que guardaba el Durable Object, en JSON, y un número de `version`. Cada escritura es
   condicional a la versión leída (bloqueo optimista): si dos Lambdas escriben a la vez, una pierde, vuelve a
-  leer y vuelve a aplicar. Así un pago que llega dos veces al mismo tiempo se concilia una sola vez (hay
-  prueba que lo intercala). Los cobros CoDi que manda el agente de cobranza se memorizan durante el reintento
-  para no mandar dos pushes. Las lecturas son fuertes (`ConsistentRead`).
-- **Alarma del Durable Object → atributo `alarmaEn` + EventBridge + revisión al leer.** Al guardar se
-  calcula el próximo vencimiento de cobro o paso de cobranza (igual que `setAlarm`). Una regla de EventBridge
-  corre la Lambda `Alarma` cada minuto y consulta el índice disperso `alarmas` (solo los tableros con algo
-  pendiente). Además, `GET /api/tablero` corre la alarma si ya tocaba, así la demo reacciona al instante.
-  Diferencia: en el peor caso la revisión llega hasta 1 min tarde si nadie mira el tablero.
-- **Borrado de la demo a las 24 h → TTL de DynamoDB.** El TTL puede tardar en borrar; mientras tanto el
-  tablero vencido se lee vacío.
-- **Webhook simulado de la demo.** El Worker lo entregaba por HTTP real a sí mismo (service binding). La
-  Lambda lo firma y lo pasa por el mismo `webhook_codi` en proceso (`"via": "en-proceso"`, el mismo modo de
-  respaldo que tenía el Worker sin binding).
+  leer y vuelve a aplicar. Así un pago que llega dos veces al mismo tiempo se concilia una sola vez, y un
+  formulario del Flow enviado dos veces aparta el `flow_token` una sola vez (hay pruebas que lo intercalan).
+- **Alarma del Durable Object → atributo `alarmaEn` + EventBridge cada minuto + revisión al leer el tablero.**
+  En el peor caso la revisión llega hasta 1 min tarde si nadie mira el tablero.
+- **Borrado de la demo a las 24 h → TTL de DynamoDB.** Mientras el TTL no corre, el tablero vencido se lee vacío.
+- **Webhooks simulados en proceso.** El Worker entregaba por HTTP real a sí mismo (service binding) el webhook de
+  «aceptar» y la solicitud cifrada del cliente de WhatsApp simulado. La Lambda los firma (y cifra) igual y los
+  pasa por el mismo `webhook_codi` / `webhook_flow` dentro del proceso: la respuesta dice `"via": "en-proceso"`
+  (el modo de respaldo que ya tenía el Worker sin binding).
+- **Factura después de guardar el pago.** Igual que el TS: primero se guarda el cobro conciliado, luego se timbra,
+  y un error de factura (proveedor caído o configuración rota) solo se anota y, si escala, se avisa al colegio.
+  En la alarma, lo que se encuentra pagado se factura al terminar la escritura condicional.
+- **Origen público.** API Gateway recibe su propio Host; la CloudFront Function copia el Host público a
+  `x-forwarded-host` y la Lambda arma con él las ligas (`poll_url`, ligas de factura, `llms.txt`, clic de ntfy).
+  Sin un host válido las ligas quedan relativas.
 - **Secretos.** En Cloudflare venían de `wrangler secret` y del Secrets Store; aquí, de un secreto JSON en
-  Secrets Manager (`inscrito/pey`) leído al primer uso. El plugin conserva sus secretos `paga-con-codi/<sitio>`.
-- **QR.** Python no trae generador de QR: `qr.py` porta el algoritmo de `qrcode-generator` (MIT) y produce
-  el mismo SVG byte por byte.
-- **Un pago reportado sin monto ya no se concilia.** En el TS, `NaN >= 0.005` es falso y un PAID sin monto
-  pasaba la comparación, contra lo que dice el comentario de `vencimiento.ts`. En Python va a revisión.
-- **Plugin.** Ahora usa el cliente de pey y la verificación de firma de Inscrito (un solo `pey.py`, un solo
-  `webhooks.py`) y la tabla con `pk`/`sk` (sus items llevan `sk = "-"`). Su stack aparte
-  (`wordpress/aws/infra`) se borró: el stack «Inscrito» ya trae sus 3 rutas y su permiso a `paga-con-codi/*`.
+  Secrets Manager (`inscrito/pey`) leído al primer uso. Una llave vacía cuenta como no configurada.
+- **QR.** Python no trae generador de QR: `qr.py` porta el algoritmo de `qrcode-generator` (MIT) byte por byte.
+- **Un pago reportado sin monto ya no se concilia** (va a revisión). Decisión tomada en el hito 1; el TS no cambió.
+- **Plugin.** Usa el cliente de pey y la verificación de firma de Inscrito, y la tabla con `pk`/`sk`.
 
-## Lo que falta (hito 2)
+## Desplegar
 
-- `agente.ts` (puerta 402 para agentes, `/agente/oferta.json`, `/llms.txt`, `/api/agente/*`, `/api/inscripcion`).
-  `/api/config` responde `agente: null`.
-- Facturación: `facturacion/`, `facturador.ts`, `facturas.ts`, `/api/facturas*`, `/webhooks/facturacion`. El
-  tablero no factura al conciliar.
-- `whatsapp-flow.ts`: `/webhooks/whatsapp-flow`, `/api/contactos/flow`, `/api/demo/flow`, la llave pública y
-  las 3 pruebas de `test/cobro-contacto.test.ts`. `/api/config` responde `flowConfigurado: false`.
-- `ntfy.ts`: el webhook responde `ntfy: []` y `/api/config` responde `ntfy: null`.
-- El frontend (`public/`) en S3 + CloudFront, con `/api/*` y `/webhooks/*` hacia la HTTP API. Sin eso, el
-  navegador no llega a esta API (no hay CORS: se espera el mismo origen).
-- Desplegar y probar contra pey de pruebas.
+Nada de esto se ha corrido: el stack no existe en ninguna cuenta. Hace falta una sesión de AWS de la cuenta
+donde vivirá (`aws sso login` o `aws login`) y Node para el CLI de CDK.
+
+```bash
+# 1. Pruebas + synth (crea el venv con aws-cdk-lib y cryptography)
+aws/check.sh
+
+# 2. El CLI de CDK no está en el PATH: npx, con el python del venv como app
+cd aws/infra
+export JSII_RUNTIME_PACKAGE_CACHE=disabled
+APP="$HOME/.cache/inscrito-venv/bin/python app.py"
+export AWS_REGION=us-east-1                       # o la región elegida
+npx -y aws-cdk@2 bootstrap --app "$APP"           # una vez por cuenta y región
+npx -y aws-cdk@2 deploy Inscrito --app "$APP"     # demo: CoDi y timbrado simulados
+
+# Modo pey (API real; el cobro de prueba es de $0.01 a la CLABE de pruebas):
+npx -y aws-cdk@2 deploy Inscrito --app "$APP" -c proveedor=pey -c montoPrueba=0.01 -c beneficiario="Titular de la CLABE"
+```
+
+Salidas del deploy: `UrlSitio` (la página y la API, `https://<id>.cloudfront.net`), `UrlApi` (API Gateway
+directo), `Tabla` y `SecretoPeyArn`. El tema de ntfy está en `infra/cdk.json` (`ntfyTema`, público: quien lo
+conozca recibe los avisos de la demo; para otro tema, `-c ntfyTema=…`).
+
+**El secreto `inscrito/pey`.** El deploy lo crea con `webhookSecret` aleatorio (ya firma los webhooks de la demo
+en modo mock) y estas llaves vacías, que se llenan a mano:
+
+| Llave | Variable en la Lambda | Para qué | Cuándo |
+|---|---|---|---|
+| `webhookSecret` | `CODI_WEBHOOK_SECRET` | Standard Webhooks de pey | en modo pey, reemplazarlo por el `whsec_…` que da pey |
+| `peyApiKey` | `PEY_API_KEY` | API de pey | modo pey |
+| `bankAccountId` | `PEY_BANK_ACCOUNT_ID` | CLABE del colegio en pey | modo pey (opcional con la cuenta de pruebas) |
+| `celularPrueba` | `PEY_CELULAR_PRUEBA` | único celular que recibe un push real | modo pey (opcional; sin él, solo QR) |
+| `waFlowPrivateKey` | `WA_FLOW_PRIVATE_KEY` | llave RSA del Flow, PEM PKCS#8 | para el modo «Cobrar a un contacto» |
+| `waAppSecret` | `WA_APP_SECRET` | app secret de la app de Meta (firma) | junto con la llave del Flow |
+| `ntfyToken` | `NTFY_TOKEN` | token de un tema privado de ntfy | opcional |
+| `facturacionApiKey` | `FACTURACION_API_KEY` | llave del proveedor de timbrado | solo con `-c facturacion=http -c facturacionUrl=…` |
+| `facturacionWebhookSecret` | `FACTURACION_WEBHOOK_SECRET` | `whsec_…` de los webhooks de facturación | con proveedor real |
+
+Para cargarlas sin que queden en el historial de la terminal (lee el secreto actual, pregunta cada llave sin
+mostrarla, conserva lo que se deje vacío y guarda una versión nueva; la llave del Flow pasa por `/tmp` y se borra):
+
+```bash
+# Llave del Flow (una vez): la privada se queda fuera del repo; la pública se sube a Meta.
+openssl genrsa -out /tmp/flow.pem 2048 && openssl pkcs8 -topk8 -nocrypt -in /tmp/flow.pem -out /tmp/flow-pkcs8.pem
+
+"$HOME/.cache/inscrito-venv/bin/pip" install -q boto3   # el venv no lo trae; nada global
+"$HOME/.cache/inscrito-venv/bin/python" - <<'PY'
+import getpass, json, os, boto3
+sm = boto3.client("secretsmanager")
+s = json.loads(sm.get_secret_value(SecretId="inscrito/pey")["SecretString"])
+for k in ("webhookSecret", "peyApiKey", "bankAccountId", "celularPrueba", "waAppSecret", "ntfyToken",
+          "facturacionApiKey", "facturacionWebhookSecret"):
+    v = getpass.getpass(f"{k} (Enter = no cambiar): ")
+    if v:
+        s[k] = v
+if os.path.exists("/tmp/flow-pkcs8.pem"):
+    s["waFlowPrivateKey"] = open("/tmp/flow-pkcs8.pem").read()
+sm.put_secret_value(SecretId="inscrito/pey", SecretString=json.dumps(s))
+print("listo:", ", ".join(k for k, v in s.items() if v))
+PY
+rm -f /tmp/flow.pem /tmp/flow-pkcs8.pem
+```
+
+La Lambda guarda el secreto mientras vive el contenedor: tras cambiarlo, los contenedores nuevos ya lo leen
+(para forzarlo, vuelva a desplegar o cambie cualquier variable de la función).
+
+**URLs que se registran fuera** (todas sobre `UrlSitio`): webhook de pey → `/webhooks/codi`; endpoint del
+WhatsApp Flow en Meta → `/webhooks/whatsapp-flow` (la llave pública sale de `/api/whatsapp-flow/llave-publica`);
+webhook del proveedor de timbrado → `/webhooks/facturacion`.
+
+**Borrar:** `npx -y aws-cdk@2 destroy Inscrito --app "$APP"`. La tabla y el secreto tienen `RETAIN`: quedan y
+se borran a mano; el bucket de la página se vacía y se borra con el stack.
+
+### Costo en reposo
+
+Todo es de pago por uso; ningún recurso cobra por hora (no hay NAT, VPC, instancias, WAF ni IP fijas). Con
+precios públicos de us-east-1 (estimado, verificar en la calculadora de AWS antes de desplegar):
+
+- **Secrets Manager:** US$0.40 al mes por secreto (`inscrito/pey`; más uno por colegio del plugin). Es lo único
+  que cobra aunque no haya tráfico, y es mensual, no por hora.
+- **Alarma cada minuto:** 43,200 ejecuciones de la Lambda «Alarma» al mes, más una consulta al índice
+  `alarmas` y sus líneas de bitácora. Del orden de centavos de dólar al mes (o cero dentro de la capa gratuita
+  de Lambda). La regla de EventBridge no tiene costo fijo.
+- **DynamoDB bajo demanda + recuperación a un punto, S3 (unos KB de `public/`), CloudFront, API Gateway,
+  CloudFront Function y Lambda «Api»:** solo cobran por uso o por GB guardado; sin visitas, centavos.
+
+Estimado en reposo: **alrededor de US$0.40–0.50 al mes**.
+
+## Lo que falta
+
+- **Desplegar y probar de punta a punta (hito 3):** bootstrap y deploy en la cuenta, cargar el secreto, ver la
+  demo por `UrlSitio`, y en modo pey: un cobro QR y un push de $0.01 contra pey de pruebas con su webhook real.
+  Comprobar ahí lo que las pruebas no pueden: que CloudFront pase `x-forwarded-host` y los encabezados
+  `webhook-*`, que el PDF base64 llegue íntegro y que la capa cargue en arm64.
+- **WhatsApp real:** como en el TS, el Flow se recibe y responde con la criptografía de Meta, pero el envío del
+  mensaje de Flow por la Cloud API y los WhatsApp a la familia (factura, cobranza) siguen simulados.
+- **Proveedor de timbrado real:** el adaptador HTTP es genérico; conectar uno es un traductor detrás de
+  `FACTURACION_URL`. No hay ninguno configurado.
+- Sin dominio propio (se usa `*.cloudfront.net`), sin bitácoras de acceso de CloudFront y sin WAF (cobra fijo al
+  mes); el tope de la HTTP API es la única protección contra abuso.
+- Llamadas a modelos de IA: hito 4.
