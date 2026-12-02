@@ -22,11 +22,11 @@ Reglas del Hackatón México 2026 ([hackatonmexico.com/reglas](https://hackatonm
 - [x] §13.3 Cada cifra de la descripción tiene fuente comprobable.
 - [ ] §10.1 Video de máximo 3 minutos con un cobro CoDi completo.
 - [ ] §4.3 y §5.3 Proyecto postulado en el portal, con sus integrantes, antes del 10-dic 23:59.
-- [ ] §7.7 Preguntas de zona gris enviadas a legal@pey.mx antes del 10-dic 23:59 (la respuesta es vinculante).
+- [x] §7.7 Preguntas de zona gris enviadas a legal@pey.mx antes del 10-dic 23:59 (enviadas el 1-dic; la respuesta es vinculante y aún no llega).
 
 ## Bounty de WordPress (§15)
 
-- [ ] §15.2 Inscrito al bounty en el portal antes del 10-dic 23:59.
+- [ ] §15.2 Inscrito al bounty en el portal antes del 10-dic 23:59 (al 1-dic el portal no tiene dónde inscribirlo; se pidió por correo a pey el mismo día).
 - [ ] §15.4 El entregable es separable: vive en `wordpress/`, con su propio stack y sin importar código de Inscrito. Lo que se cede es esa carpeta y nada más.
 - [ ] §15.1 y §15.7 Texto del Reto y modelo de contrato de cesión leídos antes de inscribirse.
 
