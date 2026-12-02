@@ -38,7 +38,7 @@
         <div class="avatar">A</div>
         <div><b>Colegio Aurora (demo)</b><small>Asistente de admisiones · WhatsApp simulado</small></div>
       </div>
-      <div id="chat" class="chat"></div>
+      <div class="hilo-caja"><div id="chat" class="chat"></div></div>
       <div id="respuestas" class="respuestas"></div>
       <p class="privacidad" id="privacidad">Aviso de privacidad (demo): el celular del chat se comparte con el proveedor de pagos solo para enviar el cobro CoDi.</p>
 
@@ -50,7 +50,7 @@
       <div id="hoja" class="hoja" hidden role="dialog" aria-label="Mensaje de Cobro CoDi">
         <div class="hoja-top">
           <span class="logo-codi" title="Aquí va el logo oficial de CoDi® (marca de Banxico); la app de tu banco lo muestra">logo CoDi®</span>
-          <p class="banco">Tu banco (simulado) · Mensaje de Cobro</p>
+          <p class="banco"><span class="tramo junto">Tu banco (simulado) ·</span> <span class="tramo junto">Mensaje de Cobro</span></p>
         </div>
         <p class="monto" id="h-monto"></p>
         <dl>
@@ -75,8 +75,10 @@
         <small id="vivo">● en vivo</small>
       </div>
       <div id="tablero" class="tablero"></div>
-      <p class="bitacora-titulo">Eventos del servidor · webhook y ntfy (lo más reciente arriba)</p>
-      <ol id="bitacora" class="bitacora" aria-label="Eventos"></ol>
+      <div class="panel">
+        <p class="bitacora-titulo"><span class="tramo junto">Eventos del servidor ·</span> <span class="tramo">webhook y ntfy (lo más reciente arriba)</span></p>
+        <ol id="bitacora" class="bitacora" aria-label="Eventos"></ol>
+      </div>
     </section>
   </main>
 
@@ -87,7 +89,7 @@
         <div class="avatar">$</div>
         <div><b>Cobros CoDi · Colegio Aurora</b><small>Bot de WhatsApp del colegio · tú eres caja</small></div>
       </div>
-      <div id="c-chat" class="chat"></div>
+      <div class="hilo-caja"><div id="c-chat" class="chat"></div></div>
       <div id="c-respuestas" class="respuestas"></div>
 
       <!-- WhatsApp Flow (simulado; su Flow JSON real está en docs/whatsapp-flow.json) -->
@@ -136,7 +138,7 @@
       <div id="r-app" class="hoja banco-app" hidden role="dialog" aria-label="App bancaria: Mensaje de Cobro CoDi">
         <div class="hoja-top">
           <span class="logo-codi" title="Aquí va el logo oficial de CoDi® (marca de Banxico)">logo CoDi®</span>
-          <p class="banco">Tu banco (simulado) · Mensaje de Cobro</p>
+          <p class="banco"><span class="tramo junto">Tu banco (simulado) ·</span> <span class="tramo junto">Mensaje de Cobro</span></p>
         </div>
         <p class="monto" id="r-monto"></p>
         <dl>
@@ -154,10 +156,14 @@
     </section>
 
     <section class="lado" aria-label="Cobros y eventos del servidor">
-      <p class="bitacora-titulo">Cobros a contactos</p>
-      <ol id="c-cobros" class="cobros"></ol>
-      <p class="bitacora-titulo">Eventos del servidor · Flow, webhook y ntfy</p>
-      <ol id="c-bitacora" class="bitacora"></ol>
+      <div class="panel">
+        <p class="bitacora-titulo">Cobros a contactos</p>
+        <ol id="c-cobros" class="cobros"></ol>
+      </div>
+      <div class="panel">
+        <p class="bitacora-titulo"><span class="tramo junto">Eventos del servidor ·</span> <span class="tramo junto">Flow, webhook y ntfy</span></p>
+        <div class="registro-caja"><ol id="c-bitacora" class="bitacora"></ol></div>
+      </div>
       <details class="condiciones" open>
         <summary>Condiciones reales</summary>
         <ul>
@@ -175,7 +181,7 @@
   <main id="modo-colegiaturas" class="colegiaturas" hidden>
     <section class="col-top" aria-label="Agente de cobranza y agente de adopción">
       <div>
-        <b>Agente de cobranza CoDi · colegiatura del mes</b>
+        <b><span class="tramo junto">Agente de cobranza CoDi ·</span> <span class="tramo junto">colegiatura del mes</span></b>
         <small>Familias ficticias. El reloj avanza a mano: cada toque corre el siguiente paso del calendario (avisos, push CoDi, reintentos, aviso al colegio).</small>
       </div>
       <button id="col-iniciar" class="primario">Cargar familias de ejemplo</button>
@@ -185,10 +191,10 @@
   </main>
 
   <footer>
-    Código: <a href="https://github.com/victorgalloo/inscripcion-codi">github.com/victorgalloo/inscripcion-codi</a>
-    · Hackatón México 2026 · SuperLeads · No es un cobro real
-    · El dinero va directo a la CLABE del colegio; SuperLeads no recibe fondos
-    · <a href="https://github.com/victorgalloo/inscripcion-codi/blob/main/docs/regulacion.md">Regulación CoDi</a>
+    <span class="tramo">Código: <span class="junto"><a href="https://github.com/victorgalloo/inscripcion-codi">github.com/victorgalloo/inscripcion-codi</a>
+    ·</span></span> <span class="tramo junto">Hackatón México 2026 ·</span> <span class="tramo junto">SuperLeads ·</span> <span class="tramo junto">No es un cobro real
+    ·</span> El dinero va directo a la CLABE del colegio; SuperLeads no recibe <span class="junto">fondos
+    ·</span> <a href="https://github.com/victorgalloo/inscripcion-codi/blob/main/docs/regulacion.md">Regulación CoDi</a>
   </footer>
   <script src="/app.js" type="module"></script>
   <script src="/contacto.js" type="module"></script>

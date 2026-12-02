@@ -1,201 +1,1488 @@
-:root {
-  --fondo: #f6f6f4;
-  --texto: #1d1d1f;
-  --muted: #6e6e73;
-  --linea: #e4e4e0;
-  --verde: #0a7d4f;
-  --verde-suave: #e5f4ec;
-  --chat: #efeae2;
-  --burbuja: #d9fdd3;
-  --r: 14px;
+/* Inscrito · sistema «Papel»
+   Una hoja de papel con letra de terminal: lienzo casi blanco, tinta casi negra, líneas de 1 px.
+   La jerarquía sale de la letra y del valor (papel → blanco → tinta). Geist se lee; Geist Mono sella
+   rótulos, cifras, montos, folios y horas. Único color: el verde de lo pagado. */
+
+@font-face {
+  font-family: "Geist";
+  src: url("/fuentes/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
 }
-* { box-sizing: border-box; }
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/fuentes/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* Valores: papel → blanco → tinta */
+  --lienzo: #fafafa;
+  --blanco: #ffffff;
+  --tinta: #171717;
+  --cuerpo: #4d4d4d;
+  --secundario: #666666;
+  --linea: #ebebeb;
+  --contorno: #c9c9c9;
+  --contorno-campo: #8f8f8f;
+  --tinta-encima: #383838;
+  --verde: #297a3a;
+  --rojo-error: #b3261e;
+  --sobre-tinta: rgba(255, 255, 255, .72);
+  --subrayado: rgba(23, 23, 23, .36);
+  /* Profundidad: anillo de 1 px, nunca sombra */
+  --anillo: 0 0 0 1px rgba(0, 0, 0, .08);
+  --anillo-fuerte: 0 0 0 1px rgba(0, 0, 0, .32);
+  --radio: 6px;
+  /* Letra */
+  --sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Espacio */
+  --ancho: 1280px;
+  --orilla: 16px;
+  --relleno: 16px;
+  --centrado: max(var(--orilla), calc((100% - var(--ancho)) / 2));
+}
+
+*, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { margin: 0; height: 100%; }
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  accent-color: var(--tinta);
+}
+* { scrollbar-width: thin; scrollbar-color: var(--contorno) transparent; }
 body {
-  font: 15px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  background: var(--fondo);
-  color: var(--texto);
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
+  background: var(--lienzo);
+  color: var(--tinta);
+  font-family: var(--sans);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
-button { font: inherit; cursor: pointer; border-radius: 999px; border: 1px solid var(--linea); padding: 7px 14px; background: #fff; color: var(--texto); }
-button:disabled { opacity: .5; cursor: default; }
-.ghost { background: transparent; }
-.primario { background: var(--verde); border-color: var(--verde); color: #fff; font-weight: 600; }
-.muted, small { color: var(--muted); }
-small { display: block; font-size: 12px; }
+::selection { background: var(--tinta); color: var(--blanco); }
+:focus-visible { outline: 2px solid var(--tinta); outline-offset: 2px; }
 
-header { position: relative; display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; gap: 12px; }
-header .sub { color: var(--muted); margin-left: 10px; font-size: 13px; }
-header nav { display: flex; gap: 6px; }
-.pop { position: absolute; right: 24px; top: 52px; z-index: 10; width: 280px; background: #fff; border: 1px solid var(--linea); border-radius: var(--r); padding: 16px; box-shadow: 0 10px 30px #0001; text-align: center; }
-.pop p { margin: 8px 0; font-size: 13px; }
-.pop code { display: block; margin-top: 4px; word-break: break-all; background: var(--fondo); padding: 6px; border-radius: 8px; font-size: 12px; }
-#ntfy-qr svg { width: 170px; height: 170px; }
+b, strong { font-weight: 500; }
+i { font-style: normal; color: var(--secundario); }
+small { display: block; font-size: 16px; line-height: 1.4; color: var(--secundario); }
+p, small, li, dd { text-wrap: pretty; }
+h3, dt, summary, legend { text-wrap: balance; }
+/* Un tramo con su «·» final no se parte: el corte cae después del separador. */
+.tramo { display: inline-block; }
+.junto { white-space: nowrap; }
+.muted { color: var(--secundario); }
+code { font-family: var(--mono); }
+a {
+  color: var(--tinta);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--subrayado);
+  text-underline-offset: 3px;
+  transition: text-decoration-color .15s ease;
+}
+a:hover { text-decoration-color: var(--tinta); }
+/* Ligas dentro de un renglón (PDF · XML): el área de dedo va en un seudo-elemento, sin mover el renglón. */
+.msg a, .card a { position: relative; }
+.msg a::after, .card a::after { content: ""; position: absolute; inset: -12px -6px; }
 
-main { flex: 1; display: grid; grid-template-columns: 380px 1fr; gap: 24px; padding: 0 24px 12px; min-height: 0; }
+/* ── Botones: radio 6, alto 44, 16 px / 500. El de base es el secundario (blanco con contorno). ── */
+button {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: var(--radio);
+  background: var(--blanco);
+  color: var(--tinta);
+  box-shadow: inset 0 0 0 1px var(--contorno);
+  font-family: var(--sans);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  text-align: center;
+  text-wrap: balance;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
 
-/* ── Teléfono / WhatsApp simulado ── */
-.telefono { position: relative; display: flex; flex-direction: column; background: var(--chat); border: 1px solid var(--linea); border-radius: 28px; overflow: hidden; min-height: 560px; max-height: calc(100vh - 110px); }
-.chat-top { display: flex; gap: 10px; align-items: center; padding: 12px 16px; background: #fff; border-bottom: 1px solid var(--linea); }
-.avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--verde); color: #fff; display: grid; place-items: center; font-weight: 700; }
-.chat { flex: 1; overflow-y: auto; scrollbar-width: thin; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
-.msg { max-width: 82%; padding: 8px 11px; border-radius: 10px; background: #fff; box-shadow: 0 1px 0 #0000000d; white-space: pre-line; animation: entra .25s ease; }
-.msg.familia { align-self: flex-end; background: var(--burbuja); }
-.msg .hora { float: right; margin: 6px 0 -4px 10px; font-size: 11px; color: var(--muted); }
-.msg.escribiendo { color: var(--muted); font-style: italic; }
-.tarjeta { margin-top: 8px; border: 1px solid var(--linea); border-radius: 10px; padding: 10px; background: #fafafa; }
-.tarjeta b { display: block; }
-.tarjeta .qr svg { width: 180px; height: 180px; display: block; margin: 6px auto; }
-.tarjeta button { width: 100%; margin-top: 6px; }
-.tarjeta.pagada { border-color: #bfe3cf; background: var(--verde-suave); }
-.respuestas { padding: 10px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; min-height: 56px; }
-.respuestas button { background: #fff; border-color: var(--verde); color: var(--verde); }
+/* Principal: tinta llena. Uno por pantalla: lo que toca hacer ahora. */
+.primario,
+.respuestas button:first-child,
+.msg:last-child > .flow-cta,
+#r-aceptar {
+  background: var(--tinta);
+  color: var(--blanco);
+  box-shadow: none;
+}
 
-.banner { position: absolute; left: 10px; right: 10px; top: 10px; z-index: 5; text-align: left; border-radius: 16px; padding: 10px 14px; background: #fff; box-shadow: 0 8px 24px #0002; animation: baja .35s ease; display: flex; flex-direction: column; }
-.banner .banco, .hoja .banco { font-size: 12px; color: var(--muted); }
-.hoja { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; background: #fff; border-radius: 22px 22px 0 0; padding: 18px 20px 20px; box-shadow: 0 -10px 30px #0002; animation: sube .3s ease; }
-.hoja .monto { font-size: 30px; font-weight: 700; margin: 4px 0 8px; }
-.hoja dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 14px; font-size: 13px; }
-.hoja dt { color: var(--muted); }
-.hoja dd { margin: 0; text-align: right; }
+/* …y vuelve a secundario cuando lo que toca es otra cosa: el aviso del banco, la hoja del banco
+   o el QR en la conversación; en Colegiaturas, la acción repetida de cada familia. */
+.telefono:has(> .banner:not([hidden]), > #hoja:not([hidden]), .tarjeta button) .respuestas button,
+.colegiaturas:has(article.familia) .col-top .primario {
+  background: var(--blanco);
+  color: var(--tinta);
+  box-shadow: inset 0 0 0 1px var(--contorno);
+}
+article.familia .acciones .primario {
+  background: var(--blanco);
+  color: var(--tinta);
+  box-shadow: inset 0 0 0 1.5px var(--tinta);
+}
+/* Los emoji de los botones, en gris: que no llamen más que el botón principal. */
+#btn-ntfy, [data-accion="avanzar"], .flow-cta { filter: grayscale(1); }
+
+button:disabled {
+  background: var(--linea);
+  color: var(--secundario);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) {
+  button:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--tinta); }
+  .primario:not(:disabled):hover,
+  .respuestas button:first-child:hover,
+  .msg:last-child > .flow-cta:hover,
+  #r-aceptar:hover {
+    background: var(--tinta-encima);
+    box-shadow: none;
+  }
+  .telefono:has(> .banner:not([hidden]), > #hoja:not([hidden]), .tarjeta button) .respuestas button:hover,
+  .colegiaturas:has(article.familia) .col-top .primario:hover {
+    background: var(--blanco);
+    box-shadow: inset 0 0 0 1px var(--tinta);
+  }
+  article.familia .acciones .primario:not(:disabled):hover { background: var(--lienzo); box-shadow: inset 0 0 0 1.5px var(--tinta); }
+}
+
+/* ── Campos: alto 48, contorno fino, foco en tinta. ── */
+input, select {
+  font-family: var(--sans);
+  font-size: 16px;
+  color: var(--tinta);
+}
+input:not([type="radio"]), select {
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--contorno-campo);
+  border-radius: var(--radio);
+  background: var(--blanco);
+  caret-color: var(--tinta);
+  transition: border-color .15s ease;
+}
+input::placeholder { color: var(--secundario); opacity: 1; }
+input:not([type="radio"]):focus-visible, select:focus-visible { border-color: var(--tinta); }
+input[type="radio"] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 0;
+  accent-color: var(--tinta);
+}
+
+/* ── Barra: wordmark, rótulo en mono, pestañas y dos acciones discretas. Filo de 1 px. ── */
+body > header {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+  padding: 8px var(--centrado);
+  background: var(--lienzo);
+  border-bottom: 1px solid var(--linea);
+}
+body > header > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+body > header strong {
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 24px;
+  letter-spacing: -0.02em;
+}
+body > header .sub {
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 16px;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: var(--cuerpo);
+}
+
+/* Pestañas: control segmentado en una caja con anillo y radio 6, en el margen de la página; la
+   activa, llena en tinta. En celular, un renglón: las de las orillas miden su texto y la de en
+   medio toma el resto. */
+.modos {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  flex: 1 1 100%;
+  min-width: 0;
+  background: var(--blanco);
+  border-radius: var(--radio);
+  box-shadow: var(--anillo);
+}
+.modos button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 7px;
+  background: transparent;
+  color: var(--cuerpo);
+  box-shadow: none;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.modos button[aria-selected="true"] {
+  background: var(--tinta);
+  color: var(--blanco);
+  font-weight: 500;
+}
+
+/* Las dos acciones de la barra: secundarias de verdad, con su contorno y su alto de dedo. */
+body > header nav {
+  display: flex;
+  gap: 8px;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+body > header nav button {
+  flex: 0 1 auto;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--cuerpo);
+  font-weight: 400;
+  letter-spacing: -0.015em;
+}
+#btn-ntfy { flex: 1 1 auto; }
+#btn-reiniciar { margin-left: auto; }
+
+.pop {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 8px);
+  right: var(--centrado);
+  width: min(320px, calc(100% - 2 * var(--orilla)));
+  padding: 16px;
+  background: var(--blanco);
+  border-radius: var(--radio);
+  box-shadow: var(--anillo-fuerte);
+}
+.pop p { margin: 12px 0 0; color: var(--cuerpo); }
+.pop p b { color: var(--tinta); }
+.pop p.muted { color: var(--secundario); }
+.pop code {
+  display: block;
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: var(--lienzo);
+  border-radius: var(--radio);
+  box-shadow: inset 0 0 0 1px var(--linea);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+#ntfy-qr svg { display: block; width: 168px; height: 168px; }
+
+@media (hover: hover) {
+  .modos button:not(:disabled):hover { color: var(--tinta); box-shadow: none; }
+  .modos button[aria-selected="true"]:hover { color: var(--blanco); }
+}
+
+/* ── Página: en celular fluye como documento, una columna. ── */
+main {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  align-content: start;
+  gap: 24px;
+  width: 100%;
+  padding: 16px var(--centrado) 24px;
+}
+
+/* ── Conversación: tarjeta blanca con anillo; el hilo va en papel. ── */
+.telefono {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--blanco);
+  border-radius: var(--radio);
+  box-shadow: var(--anillo);
+  overflow: hidden;
+}
+/* Avatar y nombre en un renglón; el subtítulo debajo, a todo el ancho, para que quepa sin partirse. */
+.chat-top {
+  position: relative;
+  flex: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px var(--relleno);
+  border-bottom: 1px solid var(--linea);
+}
+.chat-top > div:last-child { display: contents; }
+.chat-top b { line-height: 1.3; text-wrap: balance; }
+.chat-top small { grid-column: 1 / -1; line-height: 1.3; letter-spacing: -0.03em; text-wrap: balance; }
+.avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--linea);
+  font-family: var(--mono);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+/* La caja del hilo: en celular abraza al hilo; en escritorio toma el alto que sobra de la tarjeta
+   y es la medida (container) con la que el hilo calcula su tope. Va en papel, como el hilo. */
+.hilo-caja {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--lienzo);
+}
+.hilo-caja:has(> .chat:empty) { display: none; }
+
+/* El hilo abraza su contenido, crece hasta un tope y luego se desplaza por dentro.
+   Retícula de 24 px: renglones de 24, burbuja 8 + 8, separación 8, relleno 16 + 16 y un tope
+   múltiplo de 24. Así la orilla de arriba cae siempre entre renglones y nunca rebana letras.
+   Sin bordes aquí dentro (un borde de 1 px descuadra la retícula): los anillos van con box-shadow. */
+.chat {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  max-height: 456px;
+  max-height: round(down, 56svh, 24px);
+  padding: 16px 12px;
+  background: var(--lienzo);
+  font-size: 16px;
+  line-height: 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* En «Cobrar a un contacto» el tope es más bajo: debajo va el celular de quien paga, con su botón. */
+#c-chat { max-height: 288px; }
+.chat:empty { display: none; }
+/* Con un QR vivo en la última burbuja, el hilo se estira para que el código se vea entero. */
+.chat:has(> .msg:last-child .qr) { max-height: 552px; max-height: round(down, 68svh, 24px); }
+
+/* Quien escribe, sobre línea; el agente, blanco con anillo. */
+.msg {
+  flex: none;
+  align-self: flex-start;
+  max-width: calc(100% - 16px);
+  padding: 8px 12px;
+  background: var(--blanco);
+  border-radius: var(--radio);
+  box-shadow: var(--anillo);
+  line-height: 24px;
+  white-space: pre-line;
+}
+.msg::after { content: ""; display: block; clear: both; }
+.msg.familia { align-self: flex-end; background: var(--linea); box-shadow: none; }
+.msg.escribiendo { color: var(--secundario); }
+.msg:has(.tarjeta) { width: 100%; max-width: 100%; }
+.msg small { margin-top: 0; line-height: 24px; }
+.msg .hora {
+  float: right;
+  margin: 0 0 0 12px;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 24px;
+  font-variant-numeric: tabular-nums;
+  color: var(--secundario);
+}
+.msg.nfm b { display: block; }
+/* Con un botón al pie de la tarjeta, la hora no gasta un renglón: va en el margen de abajo. */
+.msg:has(> .tarjeta > button) { position: relative; }
+.msg:has(> .tarjeta > button) > .hora {
+  position: absolute;
+  right: 12px;
+  bottom: 0;
+  float: none;
+  margin: 0;
+  line-height: 20px;
+}
+/* 12 + 1 de filo + 11 = 24: el filo cae a medio renglón y el texto sigue en la retícula. */
+.msg .tecnico {
+  display: block;
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid var(--linea);
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 24px;
+  color: var(--secundario);
+  overflow-wrap: anywhere;
+}
+.msg > .flow-cta {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  margin: 12px 0;
+  padding: 12px 16px;
+  line-height: 24px;
+  white-space: normal;
+}
+
+.respuestas {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: var(--relleno);
+  border-top: 1px solid var(--linea);
+}
+.respuestas:empty { display: none; }
+.hilo-caja:has(> .chat:empty) + .respuestas { border-top: 0; }
+.respuestas button { width: 100%; }
+/* Con un cobro vivo en el hilo, la respuesta de abajo toma los mismos bordes y el mismo alto que
+   el botón de la tarjeta (relleno del hilo + relleno de la burbuja = 24). */
+.telefono:has(.tarjeta button) .respuestas { padding: 12px 24px; }
+.telefono:has(.tarjeta button) .respuestas button { min-height: 48px; }
+
+.privacidad {
+  flex: none;
+  margin: 0;
+  padding: 12px var(--relleno) 16px;
+  border-top: 1px solid var(--linea);
+  color: var(--secundario);
+  line-height: 1.45;
+}
+
+/* ── El cobro: un tramo de la burbuja, separado por un filo (sin caja propia: la burbuja ya es la
+   tarjeta). Monto y referencia en mono. Todo en la retícula de 24: 12 + filo + 11 arriba, renglones
+   de 24, QR de 204 + 12 y botón de 48. ── */
+.tarjeta {
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid var(--linea);
+  font-family: var(--mono);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 24px;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+/* El título del cobro, de rótulo (puede traer cinco palabras: va en Geist de 16, no en sello mono);
+   el monto, que es el texto suelto de la tarjeta, es lo que manda. */
+.tarjeta b, .tarjeta small {
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 24px;
+  letter-spacing: 0;
+}
+.tarjeta b { display: block; font-weight: 500; color: var(--secundario); }
+.tarjeta small { margin-top: 0; font-weight: 400; }
+/* El QR va directo en la burbuja, centrado, sin placa: 204 de alto + 12 de margen = 216, en retícula. */
+.tarjeta .qr {
+  display: flex;
+  justify-content: center;
+  height: 204px;
+  margin: 0 0 12px;
+}
+.tarjeta .qr svg { display: block; flex: none; width: auto; height: 100%; aspect-ratio: 1; }
+/* 12 + 48 + 12: el texto del botón también cae en la retícula. */
+.tarjeta button { width: 100%; min-height: 48px; margin: 12px 0; padding: 12px 16px; line-height: 24px; }
+.tarjeta.pagada b { color: var(--verde); }
+.tarjeta.vencida {
+  color: var(--secundario);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.tarjeta.vencida b { color: inherit; }
+
+/* ── La pieza invertida de Inscripción: el aviso del banco que llega. ── */
+.banner {
+  order: -1;
+  flex: none;
+  display: flex;
+  margin: 8px 8px 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 12px 14px;
+  background: var(--tinta);
+  color: var(--blanco);
+  box-shadow: none;
+  text-align: left;
+  text-wrap: wrap;
+}
+.banner .banco, .noti-cuerpo .banco {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+.banner .banco { color: var(--sobre-tinta); }
+.banner:focus-visible { outline-offset: -4px; outline-color: var(--blanco); }
+@media (hover: hover) {
+  button.banner:hover { background: var(--tinta-encima); box-shadow: none; }
+}
+
+/* ── Hoja del banco: el Mensaje de Cobro como producto. Al abrirse toma el teléfono entero:
+   la conversación queda debajo, tapada, y la tarjeta mide lo que mide la hoja. ── */
+.hoja {
+  position: relative;
+  z-index: 6;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding: var(--relleno);
+  background: var(--blanco);
+}
+.hoja > .acciones, .hoja > .ancho { margin-top: auto; }
+.telefono:has(> #hoja:not([hidden])) > :not(#hoja),
+.telefono:has(> #flow:not([hidden])) > :not(#flow) {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+}
+.telefono:has(> #hoja:not([hidden]))::before,
+.telefono:has(> #flow:not([hidden]))::before {
+  content: "";
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  background: var(--blanco);
+}
+.hoja-top { display: flex; align-items: center; gap: 12px; }
+.hoja .banco { margin: 0; color: var(--secundario); line-height: 1.3; }
+.logo-codi {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  height: 32px;
+  padding: 0 10px;
+  background: var(--lienzo);
+  border-radius: var(--radio);
+  box-shadow: inset 0 0 0 1px var(--contorno);
+  font-family: var(--mono);
+  font-size: 13px;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--secundario);
+  white-space: nowrap;
+}
+.hoja .monto {
+  margin: 16px 0 12px;
+  font-family: var(--mono);
+  font-size: 40px;
+  font-weight: 450;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+/* Cada dato: su sello arriba, su valor abajo, sobre una línea. Un solo eje; filas de 48. */
+.hoja dl { margin: 0 0 16px; border-bottom: 1px solid var(--linea); }
+.hoja dt {
+  padding-top: 5px;
+  border-top: 1px solid var(--linea);
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--cuerpo);
+}
+/* Todos los valores, en mono tabular de 16: son datos del cobro, no prosa. */
+.hoja dd {
+  margin: 0;
+  padding-bottom: 4px;
+  font-family: var(--mono);
+  font-size: 16px;
+  line-height: 20px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+/* El folio de 20 dígitos y la referencia, en un renglón. */
+#h-folio, #h-ref, #r-folio, #r-ref { white-space: nowrap; }
 .acciones { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 8px; }
-.hoja-top { display: flex; align-items: center; gap: 10px; }
-.hoja-top .banco { margin: 0; }
-.logo-codi { display: inline-grid; place-items: center; min-width: 64px; height: 28px; padding: 0 6px; border: 1px dashed #9aa; border-radius: 6px; font-size: 10px; font-weight: 700; color: #557; background: #f3f6fa; }
-.hoja dd#h-folio { font-family: ui-monospace, monospace; font-size: 12px; }
-.privacidad { margin: 0; padding: 4px 12px 8px; font-size: 11px; color: var(--muted); }
-.tarjeta.vencida { opacity: .6; text-decoration: line-through; }
-.card .detalle.vencido { color: #b4541a; }
+.hoja .acciones button { padding-left: 8px; padding-right: 8px; }
 
-/* ── CRM ── */
-.crm { display: flex; flex-direction: column; min-width: 0; min-height: 0; max-height: calc(100vh - 110px); }
-.crm-top { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 2px 10px; }
-#vivo { color: var(--verde); }
-.tablero { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.col { background: #fff; border: 1px solid var(--linea); border-radius: var(--r); padding: 10px; min-height: 260px; overflow-y: auto; scrollbar-width: thin; }
-.col h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--muted); display: flex; justify-content: space-between; }
-.col.pagado h3 { color: var(--verde); }
-.card { border: 1px solid var(--linea); border-radius: 10px; padding: 9px 10px; margin-bottom: 8px; font-size: 13px; background: #fff; }
-.card .canal { font-size: 11px; color: var(--muted); }
-.card.demo { border: 2px solid var(--texto); }
-.card.demo.pagado { border-color: var(--verde); }
-.card.pagado { background: var(--verde-suave); border-color: #bfe3cf; }
-.card.movido { animation: flash 1.4s ease; }
-.card .detalle { margin-top: 6px; font-size: 12px; color: var(--muted); }
-.card.pagado .detalle { color: var(--verde); }
-.esperando { color: #8a5a00 !important; }
-.esperando::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #e0a100; margin-right: 6px; animation: late 1.2s infinite; }
-.bitacora-titulo { margin: 14px 2px 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
-.bitacora { list-style: none; margin: 0; padding: 10px 12px; background: #fff; border: 1px solid var(--linea); border-radius: var(--r); font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color: #4a4a4f; height: 150px; overflow: auto; }
-.bitacora li.ok { color: var(--verde); }
-.bitacora li.error { color: #b42318; }
-.bitacora time { color: #a1a1a6; margin-right: 8px; }
+/* ── Tablero del colegio ── */
+.crm { display: flex; flex-direction: column; min-width: 0; }
+.crm-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 16px;
+  margin-bottom: 16px;
+}
+.crm-top b {
+  font-size: 18px;
+  font-weight: 450;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+/* «en vivo»: en tinta, que no se lea apagado. */
+.crm-top small {
+  font-family: var(--mono);
+  font-size: 13px;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--tinta);
+}
 
-footer { padding: 8px 24px 14px; font-size: 12px; color: var(--muted); }
-footer a { color: inherit; }
+/* Una etapa por renglón, en celular y en escritorio. Sin cajas: sello, contador y tarjetas. */
+.tablero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+.col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.col h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--linea);
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--cuerpo);
+}
+.col h3 span { color: var(--tinta); font-variant-numeric: tabular-nums; }
+.col.pagado h3, .col.pagado h3 span { color: var(--verde); }
 
-@keyframes entra { from { opacity: 0; transform: translateY(6px); } }
-@keyframes baja { from { opacity: 0; transform: translateY(-30px); } }
-@keyframes sube { from { transform: translateY(100%); } }
-@keyframes flash { 0% { box-shadow: 0 0 0 3px var(--verde); } 100% { box-shadow: 0 0 0 0 transparent; } }
-@keyframes late { 50% { opacity: .2; } }
+/* Cada tarjeta, un renglón de lista: nombre a la izquierda, «grado · canal» al borde derecho,
+   y el estado debajo, en mono. El primer renglón del estado es el que manda: 16 px y peso 500
+   (verde si es un pago); lo que sigue, en mono de 14 y gris. */
+.card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  padding: 10px var(--relleno);
+  background: var(--blanco);
+  border-radius: var(--radio);
+  box-shadow: var(--anillo);
+}
+.card b { flex: 1 1 auto; line-height: 24px; }
+.card .canal {
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 24px;
+  color: var(--cuerpo);
+}
+.card .detalle {
+  flex: 1 1 100%;
+  font-family: var(--mono);
+  font-size: 14px;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--secundario);
+  overflow-wrap: anywhere;
+}
+/* Pendiente y vencido se dicen con tinta y peso, no con color. */
+.card .detalle.esperando, .card .detalle.vencido { color: var(--tinta); font-weight: 500; }
+.card .canal + .detalle.esperando, .card .canal + .detalle.vencido { font-size: 16px; letter-spacing: -0.03em; }
+/* Lo pagado: el renglón del ✓ y el monto, en verde y con peso (sin fondo verde). */
+.card.pagado .canal + .detalle::first-line {
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  color: var(--verde);
+}
+/* La del visitante: anillo fuerte en tinta. */
+.card.demo { box-shadow: 0 0 0 1px var(--tinta), inset 0 0 0 1px var(--tinta); }
+.esperando::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--tinta);
+  vertical-align: 1px;
+}
 
-/* ── Selector de modo ── */
-.modos { display: inline-flex; background: #fff; border: 1px solid var(--linea); border-radius: 999px; padding: 3px; gap: 2px; }
-.modos button { border: 0; padding: 6px 14px; background: transparent; color: var(--muted); font-size: 14px; }
-.modos button[aria-selected="true"] { background: var(--texto); color: #fff; }
+/* ── Registro: un panel blanco con anillo; su rótulo es la cabecera del panel y los eventos van
+   en mono. La hora, siempre en gris; delante, un punto: verde si concilió, rojo si falló. ── */
+.panel {
+  min-width: 0;
+  background: var(--blanco);
+  border-radius: var(--radio);
+  box-shadow: var(--anillo);
+}
+.crm > .panel { margin-top: 24px; }
+.bitacora-titulo {
+  margin: 0;
+  padding: 12px var(--relleno);
+  border-bottom: 1px solid var(--linea);
+  font-family: var(--mono);
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: -0.015em;
+  color: var(--cuerpo);
+}
+/* La hora, en gris; lo que pasó, en tinta. */
+.bitacora {
+  list-style: none;
+  margin: 0;
+  padding: 12px var(--relleno) 14px;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  color: var(--tinta);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+/* En celular la hora va arriba, de rótulo, con su punto; el texto, debajo y a todo el ancho. */
+.bitacora li + li { margin-top: 10px; }
+.bitacora li::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: var(--contorno-campo);
+  vertical-align: 1px;
+}
+.bitacora li.ok::before { background: var(--verde); }
+.bitacora li.error::before { background: var(--rojo-error); }
+.bitacora time { display: inline-block; width: calc(100% - 16px); color: var(--secundario); white-space: nowrap; }
 
-/* ── Modo «Cobrar a un contacto» ── */
-main.contacto { grid-template-columns: 380px 330px 1fr; }
-.flow-cta { display: block; width: calc(100% + 22px); margin: 8px -11px -8px; padding: 10px; border: 0; border-top: 1px solid var(--linea); border-radius: 0 0 10px 10px; background: transparent; color: #027eb5; font-weight: 600; }
-.nfm { font-size: 13px; }
-.nfm b { display: block; color: var(--verde); }
-.tecnico { display: block; margin-top: 6px; font: 11px/1.4 ui-monospace, monospace; color: var(--muted); }
+/* ── Pie ── */
+footer {
+  margin-top: auto;
+  flex: none;
+  padding: 24px var(--centrado);
+  border-top: 1px solid var(--linea);
+  color: var(--secundario);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+footer a { white-space: nowrap; }
+@media (max-width: 359px) {
+  footer a { white-space: normal; }
+}
 
-.flow { position: absolute; inset: 0; z-index: 7; display: flex; flex-direction: column; background: #fff; animation: sube .3s ease; }
-.flow-top { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; padding: 12px 8px; border-bottom: 1px solid var(--linea); text-align: center; }
-.flow-top .x { border: 0; background: transparent; font-size: 18px; padding: 4px; }
-.flow-menu { color: var(--muted); }
-.flow-cuerpo { flex: 1; overflow-y: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
-.flow-intro { margin: 0; color: var(--muted); font-size: 13px; }
-.flow label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); position: relative; }
-.flow input:not([type=radio]), .flow select { font: inherit; color: var(--texto); padding: 11px 12px; border: 1px solid #c9c9c4; border-radius: 8px; background: #fff; }
-.flow input:focus, .flow select:focus { outline: 2px solid var(--verde); outline-offset: -1px; border-color: transparent; }
-.flow .invalido { border-color: #b42318 !important; }
-.contador { position: absolute; right: 0; top: 0; font-size: 12px; }
-.contador.tope { color: #b42318; }
-.flow fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: 18px; font-size: 14px; }
-.flow legend { font-size: 13px; color: var(--muted); margin-bottom: 6px; padding: 0; }
-.flow input[type=radio] { accent-color: var(--verde); }
-.flow label.radio { flex-direction: row; align-items: center; gap: 6px; color: var(--texto); font-size: 14px; }
-.snack { margin: 0; padding: 10px 12px; border-radius: 8px; background: #2b2b2e; color: #fff; font-size: 13px; }
-.flow-pie { padding: 12px 18px 16px; border-top: 1px solid var(--linea); text-align: center; }
-.flow-pie button { width: 100%; padding: 11px; }
-.flow-pie small { margin-top: 8px; }
+/* ── Cobrar a un contacto: formulario del Flow ── */
+.flow {
+  position: relative;
+  z-index: 7;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  background: var(--blanco);
+}
+.flow-top {
+  flex: none;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  padding: 4px;
+  border-bottom: 1px solid var(--linea);
+  text-align: center;
+}
+.flow-top .x { padding: 0; background: transparent; box-shadow: none; font-size: 18px; font-weight: 400; }
+.flow-menu { color: var(--secundario); font-size: 18px; }
+.flow-cuerpo {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+}
+.flow-intro { margin: 0; color: var(--cuerpo); }
+.flow label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--cuerpo);
+}
+#f-monto, #f-celular { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.flow .invalido { border-color: var(--rojo-error); }
+.contador {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  color: var(--secundario);
+}
+.contador.tope { color: var(--rojo-error); }
+.flow fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.flow legend { padding: 0; color: var(--cuerpo); }
+.flow label.radio {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--tinta);
+}
+.snack {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--lienzo);
+  border-radius: var(--radio);
+  box-shadow: inset 0 0 0 1px var(--rojo-error);
+  color: var(--rojo-error);
+}
+.flow-pie { flex: none; padding: 12px 16px 16px; border-top: 1px solid var(--linea); }
+.flow-pie button { width: 100%; min-height: 48px; }
+.flow-pie small { margin-top: 10px; }
+@media (hover: hover) {
+  .flow-top .x:hover { box-shadow: none; background: var(--linea); }
+}
 
-.receptor { background: linear-gradient(160deg, #2c3e50, #4a6a7f 60%, #7d8f86); color: #fff; }
-.bloqueo { padding: 28px 18px 10px; text-align: center; }
-.bloqueo small { color: #ffffffb0; }
-.reloj { margin: 6px 0 0; font-size: 54px; font-weight: 300; letter-spacing: 1px; }
-.r-vacio { margin: 70px 10px 0; color: #ffffffa0; font-size: 13px; }
-.noti { margin: 6px 10px; border-radius: 16px; background: #ffffffeb; color: var(--texto); box-shadow: 0 8px 24px #0003; overflow: hidden; animation: baja .35s ease; }
-.noti-cuerpo { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; border: 0; border-radius: 0; background: transparent; padding: 11px 14px; }
-.noti-cuerpo .banco { font-size: 12px; color: var(--muted); }
-.noti-acciones { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid #0000001a; }
-.noti-acciones button { border: 0; border-radius: 0; background: transparent; padding: 10px 4px; color: #027eb5; font-weight: 600; }
-.noti-acciones button + button { border-left: 1px solid #0000001a; }
+/* ── La pieza invertida de «Cobrar a un contacto»: el celular bloqueado de quien paga. ── */
+.receptor { background: var(--tinta); color: var(--blanco); box-shadow: none; }
+/* Como la barra de estado de un celular bloqueado: una banda de 44 con de quién es, a la
+   izquierda, y la hora, a la derecha, en un renglón. El marco de tinta mide 8 a los lados. */
+.bloqueo {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 12px;
+  padding: 10px var(--relleno);
+}
+.bloqueo small { line-height: 24px; letter-spacing: -0.01em; color: var(--sobre-tinta); }
+/* El reloj acompaña: del tamaño de un dato, no de un titular. */
+.reloj {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 24px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--blanco);
+}
+.r-vacio { grid-column: 1 / -1; margin: 6px 0 2px; color: var(--sobre-tinta); }
+
+/* La notificación del banco, blanca sobre la tinta. */
+.noti {
+  flex: none;
+  margin: 0 8px 8px;
+  background: var(--blanco);
+  color: var(--tinta);
+  border-radius: var(--radio);
+}
+.noti-cuerpo {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 12px 12px 10px;
+  background: transparent;
+  box-shadow: none;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  text-wrap: wrap;
+}
+.noti-cuerpo .banco { color: var(--secundario); }
+.noti-cuerpo b { font-weight: 500; }
+.noti-cuerpo span:last-child { color: var(--cuerpo); }
+.noti-acciones {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0 8px 8px;
+}
+.noti-acciones button { padding-left: 6px; padding-right: 6px; }
 .noti.pospuesta .noti-acciones { display: none; }
-.banco-app { color: var(--texto); }
-.ancho { width: 100%; padding: 12px; font-size: 16px; }
-.r-listo { margin: 10px 0 0; text-align: center; color: var(--verde); font-weight: 600; }
+@media (hover: hover) {
+  button.noti-cuerpo:hover { box-shadow: none; }
+}
 
-.lado { display: flex; flex-direction: column; min-width: 0; min-height: 0; max-height: calc(100vh - 110px); overflow-y: auto; }
-.lado .bitacora-titulo:first-child { margin-top: 4px; }
-.cobros { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.cobros li { border: 1px solid var(--linea); border-radius: 10px; padding: 9px 10px; background: #fff; font-size: 13px; }
-.cobros li.pagado { background: var(--verde-suave); border-color: #bfe3cf; }
-.cobros li.vacio { color: var(--muted); }
-.cobros li .detalle { margin-top: 4px; font-size: 12px; color: var(--muted); }
+/* La app del banco del contacto: la misma hoja, en flujo, blanca sobre la tinta. */
+.banco-app {
+  margin: 0 8px 8px;
+  border-radius: var(--radio);
+  color: var(--tinta);
+}
+.banco-app dl { margin-bottom: 16px; }
+.ancho { width: 100%; min-height: 48px; }
+/* El recibo: bajo el filo de los datos, con 12 de aire, «✓ Pago enviado» en verde y con peso, y
+   el folio en su renglón, en mono (20 dígitos que no se parten: bajan solos al segundo renglón). */
+.r-listo {
+  margin: -4px 0 0;
+  color: var(--verde);
+  font-family: var(--mono);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 24px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.r-listo::first-line { font-family: var(--sans); font-size: 17px; font-weight: 500; letter-spacing: 0; }
+#r-pagar:not([hidden]) + .r-listo { margin-top: 12px; }
+
+/* ── Cobros, registro y condiciones ── */
+main.contacto { gap: 16px; }
+.lado { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+/* Cada cobro, un renglón del panel: nombre a la izquierda y monto a la derecha, en mono; debajo,
+   el concepto en gris y el estado en su renglón, con peso (en verde cuando ya se pagó). */
+.cobros { list-style: none; margin: 0; padding: 0; }
+.cobros li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+  padding: 12px var(--relleno);
+  font-family: var(--mono);
+  font-weight: 500;
+  line-height: 24px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.cobros li + li { border-top: 1px solid var(--linea); }
+.cobros li b { font-family: var(--sans); font-weight: 500; letter-spacing: 0; }
+.cobros li .detalle {
+  flex: 1 1 100%;
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+  letter-spacing: -0.01em;
+  color: var(--tinta);
+  overflow-wrap: anywhere;
+}
 .cobros li.pagado .detalle { color: var(--verde); }
-.condiciones { margin-top: 12px; font-size: 12px; color: #4a4a4f; background: #fff; border: 1px solid var(--linea); border-radius: var(--r); padding: 8px 12px; }
-.condiciones summary { cursor: pointer; font-weight: 600; color: var(--muted); }
-.condiciones ul { margin: 6px 0 2px; padding-left: 18px; }
-.condiciones li { margin: 3px 0; }
+/* El concepto se queda en gris y sin peso; con peso (y en verde), solo el renglón del estado. */
+.cobros li .detalle::first-line { font-weight: 400; color: var(--secundario); }
+.cobros li.vacio { font-family: var(--sans); font-weight: 400; color: var(--secundario); }
 
-@media (max-width: 1150px) {
-  main.contacto { grid-template-columns: 380px 1fr; }
-  main.contacto .lado { grid-column: 1 / -1; max-height: none; }
+.condiciones {
+  background: var(--blanco);
+  border-radius: var(--radio);
+  box-shadow: var(--anillo);
 }
-
-@media (max-width: 900px) {
-  main { grid-template-columns: 1fr; }
-  .telefono { max-height: none; }
-  .tablero { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  header .sub { display: block; margin: 0; }
-  header { flex-wrap: wrap; }
-  main.contacto { grid-template-columns: 1fr; }
+.condiciones summary {
+  padding: 12px var(--relleno);
+  border-radius: var(--radio);
+  font-weight: 500;
+  line-height: 24px;
+  cursor: pointer;
 }
+.condiciones ul { margin: 0; padding: 0 var(--relleno) 6px 36px; color: var(--cuerpo); }
+.condiciones li { margin: 0; padding-bottom: 10px; break-inside: avoid; }
+.condiciones li::marker { color: var(--secundario); }
+.condiciones b { color: var(--tinta); }
 
-/* ── Modo «Colegiaturas»: agente de cobranza + agente de adopción ── */
-main.colegiaturas { display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
-.col-top { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-.col-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
-.kpi { background: #fff; border: 1px solid var(--linea); border-radius: var(--r); padding: 10px 12px; }
-.kpi b { display: block; font-size: 22px; }
+/* ── Colegiaturas ── */
+main.colegiaturas { gap: 16px; }
+/* En celular el título y su botón son piezas sueltas de la página: las cifras suben y el botón
+   queda después, chico y secundario cuando ya hay familias. */
+.col-top { display: contents; }
+.col-top > div { min-width: 0; }
+.col-resumen { order: 1; }
+.col-top button { order: 2; }
+.col-familias { order: 3; }
+/* Con familias cargadas, el botón de volver a empezar va a todo el ancho, a 8 de las cifras y de la lista. */
+.colegiaturas:has(article.familia) .col-top button { margin: -8px 0; }
+.col-top b {
+  display: block;
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 450;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.col-top small { max-width: 68ch; margin-top: 8px; line-height: 1.5; color: var(--cuerpo); }
+
+/* Las seis cifras en una sola tarjeta partida por líneas finas; cada fila mide su contenido. */
+.col-resumen {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--linea);
+  border-radius: var(--radio);
+  box-shadow: var(--anillo);
+  overflow: hidden;
+}
+.col-resumen:empty { display: none; }
+/* En celular, celdas de ~64: la cifra de 20 y su rótulo pegado. */
+.kpi { padding: 8px 8px 10px 10px; background: var(--blanco); }
+.kpi b {
+  display: block;
+  font-family: var(--mono);
+  font-size: 20px;
+  font-weight: 450;
+  line-height: 24px;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.kpi small { margin-top: 0; line-height: 20px; letter-spacing: -0.025em; color: var(--cuerpo); }
 .kpi.ok b { color: var(--verde); }
-.col-familias { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
-.familia { background: #fff; border: 1px solid var(--linea); border-radius: var(--r); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-.familia.pagada { border-color: #bfe3cf; background: var(--verde-suave); }
-.familia.colegio { border-color: #f1c9a5; background: #fdf3ea; }
-.familia header { padding: 0; }
-.chip { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--fondo); border: 1px solid var(--linea); }
-.chip.si { background: var(--verde-suave); border-color: #bfe3cf; color: var(--verde); }
-.pasos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
-.pasos li { display: flex; gap: 6px; align-items: baseline; }
-.pasos li.hecho { color: var(--muted); }
-.pasos li.siguiente { font-weight: 600; }
-.pasos li .cuando { min-width: 92px; font-variant-numeric: tabular-nums; color: var(--muted); }
-.ultimo { background: var(--chat); border-radius: 10px; padding: 8px 10px; font-size: 13px; white-space: pre-line; }
-.familia .acciones { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.col-familias {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.col-familias > .muted { margin: 0; }
+article.familia {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: var(--relleno);
+  background: var(--blanco);
+  border-radius: var(--radio);
+  box-shadow: var(--anillo);
+}
+/* Nombre y sello en el primer renglón; el detalle abajo, a todo el ancho. */
+article.familia header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+}
+article.familia header > div { display: contents; }
+article.familia header b {
+  grid-area: 1 / 1;
+  font-size: 20px;
+  font-weight: 450;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+article.familia header .chip { grid-area: 1 / 2; }
+article.familia header small { grid-area: 2 / 1 / 3 / 3; font-variant-numeric: tabular-nums; text-wrap: balance; }
+article.familia small { font-variant-numeric: tabular-nums; }
+article.familia > header + div { min-height: 48px; }
+article.familia > div > .chip + small { margin-top: 2px; }
+/* Cobro vigente: monto y referencia, en mono. */
+article.familia > small { font-family: var(--mono); letter-spacing: -0.01em; color: var(--tinta); text-wrap: balance; }
+
+/* Estado de la colegiatura: un renglón en tinta y peso; en verde cuando ya se pagó. */
+.chip { display: block; font-weight: 500; line-height: 1.4; text-wrap: balance; }
+.chip.si { color: var(--verde); }
+/* Sello del encabezado: con o sin CoDi, en tinta y mono. */
+article.familia header .chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 2px 10px;
+  background: var(--blanco);
+  border-radius: var(--radio);
+  box-shadow: inset 0 0 0 1px var(--linea);
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: 13px;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--secundario);
+}
+article.familia header .chip.si { color: var(--tinta); box-shadow: inset 0 0 0 1px var(--contorno); }
+
+/* Calendario: marca, «cuándo» en una columna fija de 10ch en mono, y a 16 px su descripción. */
+.pasos {
+  list-style: none;
+  margin: 0;
+  padding: 7px 0;
+  border-top: 1px solid var(--linea);
+  border-bottom: 1px solid var(--linea);
+}
+.pasos li {
+  display: grid;
+  grid-template-columns: 14px auto minmax(0, 1fr);
+  align-items: baseline;
+  padding: 3px 0;
+  line-height: 1.4;
+  color: var(--cuerpo);
+}
+.pasos li > span:first-child { text-align: center; color: var(--secundario); }
+/* La marca del paso pendiente, que se vea: punto de mono, en gris de rótulo y con peso. */
+.pasos li:not(.hecho):not(.siguiente) > span:first-child { font-family: var(--mono); font-weight: 500; }
+.pasos .cuando {
+  width: 10ch;
+  margin: 0 16px 0 10px;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--secundario);
+}
+.pasos li.hecho { color: var(--secundario); }
+.pasos li.hecho > span:first-child { color: var(--verde); }
+.pasos li.siguiente, .pasos li.siguiente > span:first-child, .pasos li.siguiente .cuando { color: var(--tinta); font-weight: 500; }
+
+/* Último mensaje: burbuja que baja al papel. */
+.ultimo {
+  padding: 10px 12px;
+  background: var(--lienzo);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+  line-height: 1.45;
+  white-space: pre-line;
+}
+.ultimo small { margin-bottom: 4px; }
+/* Acciones: siempre al pie de la tarjeta y en el mismo orden. La que mueve el cobro lleva contorno
+   grueso en tinta; las otras dos son el secundario de toda la página: blanco, contorno y tinta. */
+article.familia .acciones { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+article.familia .acciones:not(:has(button)) { display: none; }
+
+/* ── Movimiento: corto, y solo si la persona no pidió reducirlo. ── */
+@media (prefers-reduced-motion: no-preference) {
+  .msg { animation: entra .25s cubic-bezier(.16, 1, .3, 1); }
+  .banner, .noti { animation: baja .35s cubic-bezier(.16, 1, .3, 1); }
+  .hoja, .flow { animation: entra .25s cubic-bezier(.16, 1, .3, 1); }
+  .card.movido { animation: destello 1.4s ease-out; }
+  .esperando::before { animation: late 1.2s ease-in-out infinite; }
+  #vivo { animation: respira 2.4s ease-in-out infinite; }
+}
+@keyframes entra { from { opacity: 0; transform: translateY(6px); } }
+@keyframes baja { from { opacity: 0; transform: translateY(-16px); } }
+@keyframes destello { from { box-shadow: 0 0 0 3px var(--tinta); } }
+@keyframes late { 50% { opacity: .2; } }
+@keyframes respira { 50% { opacity: .55; } }
+
+/* En pantallas más angostas que 390 las pestañas no caben en un renglón: se les deja partir. */
+@media (max-width: 383px) {
+  .modos button { padding: 6px; white-space: normal; text-wrap: balance; }
+}
+
+/* ── Desde 640: más orilla; la barra en un renglón; el tablero en renglones con el sello a la izquierda. ── */
+@media (min-width: 640px) {
+  :root { --orilla: 24px; }
+  body > header { gap: 8px 24px; padding-top: 10px; padding-bottom: 12px; }
+  body > header > div:first-child, body > header nav { flex: 0 1 auto; }
+  body > header strong { font-size: 25px; line-height: 26px; }
+  body > header .sub { line-height: 18px; }
+  /* Las pestañas, la misma caja con anillo, del ancho de su contenido. */
+  .modos { display: flex; flex: 0 1 auto; }
+  .modos button { flex: 0 0 auto; padding: 6px 16px; letter-spacing: -0.015em; }
+  body > header nav { margin-left: auto; }
+  #btn-ntfy { flex: 0 1 auto; }
+  main { padding-top: 24px; }
+  footer { text-wrap: balance; }
+  .col-resumen { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kpi { padding: 14px var(--relleno) 16px; }
+  .kpi b { font-size: clamp(22px, 2.2vw, 28px); line-height: 1.2; }
+  .kpi small { margin-top: 4px; line-height: 1.3; letter-spacing: 0; }
+  .pasos li { padding: 4px 0; }
+
+  /* Colegiaturas: el botón sube a la fila del título, centrado con él y pegado al margen derecho. */
+  main.colegiaturas { gap: 24px; }
+  .col-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 24px; }
+  .col-top > div { display: contents; }
+  .col-top b { grid-area: 1 / 1; }
+  .col-top small { grid-area: 2 / 1 / 3 / 3; margin-top: 0; }
+  .col-top button, .colegiaturas:has(article.familia) .col-top button { grid-area: 1 / 2; align-self: center; margin: 0; }
+  article.familia .acciones { flex-direction: row; flex-wrap: wrap; }
+
+  /* Tablero: cada etapa un renglón; sello y contador en una columna fija, alineados ARRIBA con el
+     nombre de su primera tarjeta; las tarjetas a la derecha, a todo el ancho. Sin tarjetas, la
+     etapa mide lo que su sello. */
+  .tablero { gap: 0; border-top: 1px solid var(--linea); }
+  .col:last-child { padding-bottom: 0; border-bottom: 0; }
+  .col {
+    display: grid;
+    grid-template-columns: 176px minmax(0, 1fr);
+    align-items: start;
+    gap: 8px 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--linea);
+  }
+  .col h3 {
+    grid-area: 1 / 1;
+    justify-content: flex-start;
+    gap: 10px;
+    margin: 0;
+    padding: 10px 0;
+    border-bottom: 0;
+    line-height: 24px;
+    letter-spacing: .05em;
+  }
+  .col > .card { grid-column: 2; }
+
+  /* Registro: punto, hora y texto, cada uno en su columna. */
+  .bitacora li { display: grid; grid-template-columns: 6px auto minmax(0, 72ch); align-items: baseline; gap: 0 12px; }
+  .bitacora li:not(:has(time)) { grid-template-columns: 6px minmax(0, 72ch); }
+  .bitacora li + li { margin-top: 8px; }
+  .bitacora li::before { align-self: start; margin: 7px 0 0; }
+  /* 13ch: lo que mide «12:00:00 a.m.»; así las horas de una y de dos cifras dejan el texto en el mismo eje. */
+  .bitacora time { width: auto; min-width: 13ch; }
+  #c-bitacora time { min-width: 8ch; }
+}
+
+/* ── Escritorio angosto (960–1199): la conversación a la izquierda, pegada, y el tablero a la
+   derecha; cada caja mide su contenido. Desde 1200 manda el bloque de «ventana de aplicación». ── */
+@media (min-width: 960px) {
+  :root { --relleno: 20px; }
+  body > header { padding-top: 20px; padding-bottom: 20px; }
+  main { gap: 48px; padding-top: 40px; padding-bottom: 48px; }
+  main.colegiaturas { gap: 40px; }
+  .bitacora { font-size: 14px; line-height: 22px; }
+  .bitacora li::before { margin-top: 8px; }
+
+  .chat-top { gap: 4px 12px; padding-top: 12px; padding-bottom: 12px; }
+  .avatar { width: 40px; height: 40px; }
+  main.contacto { gap: 48px; }
+
+  #modo-inscripcion { grid-template-columns: 360px minmax(0, 1fr); }
+  #modo-inscripcion > .telefono { position: sticky; top: 24px; }
+  /* El alto del hilo se calcula con la ventana y se redondea a la retícula de 24. */
+  .chat {
+    max-height: 456px;
+    max-height: round(down, clamp(312px, calc(100vh - 420px), 600px), 24px);
+  }
+  .chat:has(> .msg:last-child .qr) {
+    max-height: 552px;
+    max-height: round(down, clamp(312px, calc(100vh - 330px), 648px), 24px);
+  }
+  #c-chat {
+    max-height: 408px;
+    max-height: round(down, clamp(312px, calc(100vh - 480px), 504px), 24px);
+  }
+  /* El título del tablero arranca a la altura del borde de la conversación. */
+  .crm-top { margin-top: -4px; margin-bottom: 20px; }
+  .crm > .panel { margin-top: 40px; }
+
+  main.contacto { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  main.contacto .lado { grid-column: 1 / -1; gap: 24px; }
+  .condiciones summary { padding-top: 16px; padding-bottom: 14px; }
+  .condiciones ul { columns: 2; column-gap: 40px; padding-right: 24px; }
+
+  /* Colegiaturas: seis cifras en fila; cada familia, un renglón a todo el ancho: a la izquierda
+     nombre, sello, estado, último mensaje y acciones (siempre al pie); a la derecha, los pasos. */
+  .col-resumen { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .col-familias { gap: 24px; }
+  article.familia {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    grid-template-rows: repeat(5, auto) 1fr;
+    gap: 0 40px;
+  }
+  article.familia > * { grid-column: 1; }
+  article.familia > * + * { margin-top: 12px; }
+  article.familia > .pasos li { padding: 8px 0; }
+  article.familia > .pasos {
+    grid-area: 1 / 2 / 7 / 3;
+    margin-top: 0;
+    padding: 0 0 0 32px;
+    border-top: 0;
+    border-bottom: 0;
+    border-left: 1px solid var(--linea);
+  }
+  /* Ya pagada no trae acciones: sus pasos van apretados para que las dos mitades midan parecido. */
+  article.familia.pagada > .pasos li { padding: 4px 0; }
+  article.familia > .acciones { grid-row: 6; align-self: end; margin-top: 16px; }
+}
+
+/* ── Desde 1200: «Inscripción» y «Cobrar a un contacto» son una ventana de aplicación. La fila
+   principal mide el alto de la ventana (menos cabecera y pie, con un mínimo) y todas las columnas
+   llegan parejas abajo. El sobrante lo absorben piezas que saben estar vacías: el papel del hilo,
+   los renglones de etapa del tablero y el registro, que se desplazan por dentro. ── */
+@media (min-width: 1200px) {
+  :root {
+    --cabecera: 69px;
+    --pie: 73px;
+    --fila: max(672px, calc(100vh - var(--cabecera) - var(--pie) - 40px));
+  }
+  body > header { min-height: var(--cabecera); padding-top: 12px; padding-bottom: 12px; }
+  footer { min-height: var(--pie); padding-top: 12px; padding-bottom: 12px; line-height: 24px; }
+  main { padding-top: 20px; padding-bottom: 20px; }
+  main.colegiaturas { padding-top: 40px; padding-bottom: 48px; }
+
+  /* Inscripción: la página mide una ventana; la fila toma lo que dejan cabecera y pie. */
+  body:has(> #modo-inscripcion:not([hidden])) { height: 100vh; }
+  #modo-inscripcion {
+    flex: 1 1 0;
+    min-height: 712px;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    align-content: stretch;
+  }
+  #modo-inscripcion > .telefono { position: relative; top: auto; min-height: 0; }
+
+  /* Conversación a toda la altura: cabecera arriba, respuestas y aviso abajo, y en medio el hilo,
+     pegado abajo, con un alto múltiplo de 24 (la retícula) sacado del alto de su caja. */
+  .chat-top { padding-top: 10px; padding-bottom: 10px; }
+  .chat-top small { line-height: 20px; }
+  .hilo-caja { flex: 1 1 0; justify-content: flex-end; container-type: size; }
+  #chat, #c-chat { max-height: 100%; max-height: round(down, 100cqh, 24px); }
+  /* Hilo vacío: la única acción, centrada en la tarjeta; el aviso, abajo. */
+  .hilo-caja:has(> .chat:empty) + .respuestas { flex: 1 1 auto; justify-content: center; }
+  .respuestas { padding-top: 12px; padding-bottom: 12px; }
+  .privacidad { padding-top: 8px; padding-bottom: 8px; line-height: 21px; }
+  /* El QR toma lo que queda del hilo después de sus renglones fijos (filo 24 + rótulo, monto,
+     notas y botón 240) y de un renglón de texto que asoma arriba del filo: entre 132 y 204,
+     siempre en retícula, para que se vea entero. */
+  .tarjeta .qr { height: calc(clamp(144px, round(down, 100cqh - 288px, 24px), 216px) - 12px); }
+
+  /* Hoja del banco: renglones de 56. */
+  .hoja dt { padding-top: 9px; }
+  .hoja dd { padding-bottom: 8px; }
+
+  /* Tablero: el título a la altura del nombre del colegio; los renglones de etapa se reparten el
+     sobrante por partes iguales; el registro, abajo, con su alto natural y un tope. */
+  .crm { min-height: 0; container-type: size; }
+  .crm-top { margin: 0 0 12px; padding-top: 18px; }
+  .crm-top b { line-height: 24px; }
+  .tablero {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-height: 0;
+    margin: 0 -1px;
+    padding: 0 1px 1px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .col {
+    flex: 1 0 auto;
+    grid-template-columns: 200px minmax(0, 1fr);
+    align-content: center;
+    gap: 8px 24px;
+    padding: 8px 0;
+  }
+  .col h3 { justify-content: space-between; gap: 8px; }
+  /* Cada tarjeta, un renglón de tres zonas: nombre y «grado · canal» juntos a la izquierda (el
+     nombre en una columna de ancho parejo), y el estado a la derecha, en mono tabular, para que
+     los montos formen columna. En lo pagado, el canal baja al segundo renglón. */
+  .card {
+    display: grid;
+    grid-template-columns: minmax(136px, auto) auto minmax(0, 1fr);
+    gap: 0 16px;
+    padding: 10px 16px;
+  }
+  .card b { grid-area: 1 / 1; }
+  .card .canal { grid-area: 1 / 2; }
+  .card .detalle { grid-column: 3; text-align: right; }
+  .card.pagado .canal { grid-area: 2 / 1 / 3 / 3; }
+  .card.pagado .canal + .detalle { grid-row: 1 / span 2; }
+  .crm > .panel {
+    flex: 0 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    margin-top: 24px;
+  }
+  .panel > .bitacora-titulo { flex: none; }
+  /* Los registros que se desplazan por dentro cortan en renglón entero: el aire va de margen (no
+     de relleno), las entradas van seguidas en renglones de 22 y el alto es múltiplo de 22. En
+     Inscripción el tope es ~26 % del alto de la columna. */
+  .panel .bitacora {
+    flex: 0 1 auto;
+    min-height: 0;
+    margin: 12px var(--relleno) 14px;
+    padding: 0;
+    overflow-y: auto;
+  }
+  .panel .bitacora li + li { margin-top: 0; }
+  .crm > .panel > .bitacora { max-height: 176px; max-height: round(down, 26cqh, 22px); }
+
+  /* Cobrar a un contacto: conversación, celular de quien paga, y cobros con el registro. Las tres
+     columnas miden la fila; el registro toma lo que deja la lista de cobros y se desplaza por
+     dentro. Las condiciones, debajo, a todo el ancho, en tres columnas de texto. */
+  main.contacto {
+    grid-template-columns: 360px minmax(400px, 440px) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    align-items: stretch;
+    gap: 24px 48px;
+  }
+  main.contacto > .telefono { grid-area: 1 / 1 / 3 / 2; height: var(--fila); min-height: 0; }
+  main.contacto > .receptor { grid-area: 1 / 2 / 3 / 3; }
+  main.contacto > .lado { display: contents; }
+  .lado > .panel { grid-area: 1 / 3; }
+  #c-cobros { max-height: 246px; overflow-y: auto; overscroll-behavior: contain; }
+  /* contain: size → el registro no empuja la fila: mide lo que queda y lo demás se desplaza. */
+  .lado > .panel + .panel {
+    grid-area: 2 / 3;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    contain: size;
+  }
+  .registro-caja { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; container-type: size; }
+  .registro-caja > .bitacora { max-height: calc(100% - 26px); max-height: round(down, 100cqh - 26px, 22px); }
+  /* El estado del cobro, con el folio de 20 dígitos pegado a su rótulo. */
+  .cobros li .detalle { letter-spacing: -0.02em; }
+  .lado > .condiciones { grid-area: 3 / 1 / 4 / 4; }
+  .condiciones ul { column-count: 3; column-fill: balance; }
+  /* Celular bloqueado y vacío: su mensaje, centrado en la pantalla. */
+  .receptor:not(:has(> .noti:not([hidden]), > .banco-app:not([hidden]))) > .bloqueo {
+    flex: 1 1 auto;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .r-vacio { align-self: center; justify-self: center; max-width: 26ch; margin: 0 0 44px; text-align: center; text-wrap: balance; }
+}
+
+/* ── Desde 1280 la cabecera usa las columnas del cuerpo: marca y rótulo en la columna de la
+   conversación (360), y las pestañas arrancan donde arranca la columna del tablero. ── */
+@media (min-width: 1280px) {
+  body > header {
+    display: grid;
+    grid-template-columns: 360px auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0 48px;
+  }
+  body > header > div:first-child { flex-direction: column; align-items: flex-start; gap: 0; }
+  body > header nav { justify-self: end; margin-left: 0; }
+}
