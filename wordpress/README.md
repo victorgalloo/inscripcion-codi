@@ -27,7 +27,7 @@ Lo que **no** es del equipo ni se cede, porque es de terceros:
 | API de pey (`api.pey.mx`) | pey | servicio de pey; cada colegio usa su propia cuenta y sus llaves |
 | Standard Webhooks (formato de firma) | especificación pública (standardwebhooks.com) | especificación; la verificación está escrita por el equipo, sin su código |
 | WordPress (la plataforma del plugin) | WordPress.org | GPL-2.0-or-later; por eso el plugin también es GPL-2.0-or-later |
-| WooCommerce (solo si está activo: la pasarela) | Automattic | GPL-2.0-or-later (verificar en el `license.txt` de la versión instalada); el plugin solo usa su API pública |
+| WooCommerce (solo si está activo: la pasarela) | Automattic | GPL-3.0-or-later según el `license.txt` de la 11.3.1 («either version 3 of the License, or (at your option) any later version»); el plugin solo usa su API pública y, al ser GPL-2.0-or-later, es compatible con GPL-3.0 |
 | `qrcode-generator` 2.0.4 (dibuja el QR en el navegador), copiado sin cambios en `plugin/paga-con-codi/assets/vendor/` | Kazuhiko Arase | MIT (compatible con GPL), con su aviso en `LICENSE` |
 | `aws-cdk-lib` y `constructs` (solo para sintetizar el stack) | AWS | Apache-2.0 |
 | `boto3` (viene en el runtime de Lambda; también lo usa `infra/alta_sitio.py`) | AWS | Apache-2.0 |
