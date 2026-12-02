@@ -1,16 +1,13 @@
 {
-  "encargo": "hito-reglas",
+  "encargo": "hito-activacion",
   "estado": "hecho",
-  "commit": "ece4d7d",
+  "commit": "ca397c8",
   "commits": {
-    "C_plugin_separable": "d3d66ba",
-    "B_privacidad": "0d0445d",
-    "A_consentimiento": [
-      "f968b01",
-      "ece4d7d"
-    ]
+    "A_respaldo_sin_modelo": "88120c8",
+    "B_embudo": "d30b15e",
+    "C_pantalla": "ca397c8"
   },
-  "pruebas_python": 240,
+  "pruebas_python": 291,
   "pruebas_wordpress": 15,
   "pruebas_ts": 130,
   "recursos_cdk": 43,
@@ -29,6 +26,7 @@
     "POST /api/activacion/resultado",
     "POST /api/activacion/respuesta",
     "POST /api/activacion/consentimiento",
+    "POST /api/demo/adopcion/{iniciar|respuesta|prueba|avanzar}",
     "POST /webhooks/codi",
     "GET /agente/oferta.json",
     "GET /api/agente/oferta.json",
@@ -52,22 +50,20 @@
     "GET /* (public/ desde S3 por CloudFront)"
   ],
   "resumen": [
-    "✓ §7.3(b): push de colegiatura solo con codiActivo y aceptoCobroCodi; sin ellos, WhatsApp con el monto y QR a pedido",
-    "✓ Pregunta del sí al final de la activación (el cobro de prueba pagado no basta) y retiro «ya no quiero el cobro por CoDi»",
-    "✓ §7.3(a): cada push y cada QR de colegiatura llevan beneficiario, monto, concepto, referencia y vigencia (antes solo monto y mes)",
-    "✓ Tablero: chip de quién aceptó, Ibarra solo con mensajes, contador «familias con CoDi» = las que aceptaron",
-    "✓ §16.3: /privacidad (public/privacidad.html) con responsable, datos, finalidades, encargados, ARCO, retiro y fecha; ligado desde el pie y el mensaje previo al cobro",
-    "✓ §15.4/§15.8: wordpress/aws con su cliente de pey, firma, tabla y stack PagaConCodi; plugin.py y sus rutas fuera de Inscrito; prueba de separación en cada lado",
-    "✕ src/ (Worker de Cloudflare) no se tocó: ahí el push sigue saliendo a todas las familias con codiActivo y el mensaje previo no liga a /privacidad",
+    "✓ A: el respaldo sin modelo distingue duda (seguridad, costo, qué es, datos), atorado (con paso 1-4) y «no quiero» por palabras y contesta con su plantilla; «ya no quiero» ya no vuelve a preguntar el banco",
+    "✓ B: embudo por familia en el tablero (contactada → activando → registrada → primer_cobro, y no_quiere) con transiciones del código, papel de campaña/seguimiento/soporte y enlace con los planes de Colegiaturas",
+    "✓ C: pestaña «Adopción» (primera y la que abre) con embudo, gasto de IA, familias, conversación, qué entendió el agente, quién escribió y qué agente",
+    "✕ Dos pruebas de e7d45f5 cambiaron sus aserciones exactas (pedían SIN_BANCO para «¿es seguro?», «ya no quiero» y «no me sale», que ahora tienen plantilla); el invariante de e7d45f5 sigue probado",
+    "✕ No hay liga de pago alterna real en el código: «no quiere» la ofrece en palabras, como ALTERNATIVA",
     "✕ Nada desplegado: la demo publicada no cambia hasta que alguien despliegue",
-    "→ Desplegar Inscrito y PagaConCodi tras revisión; decidir si la demo pública de la entrega es la de AWS o se porta el consentimiento al Worker"
+    "→ Revisar la pestaña a mano tras desplegar (ver aws/README.md#adopción) y decidir si «márcame» merece intención propia"
   ],
   "pendientes": [
-    "Desplegar Inscrito (cdk deploy) para publicar /privacidad, el consentimiento y la Function PaginasSinHtml",
-    "Desplegar PagaConCodi (stack aparte, nunca desplegado) si se inscribe el bounty",
-    "Portar el consentimiento y la liga del aviso al Worker (src/) si la demo de la entrega sigue en Cloudflare: este encargo no podía tocar src/",
-    "Revisar el texto del aviso con quien lleve lo legal (plazos ARCO: el aviso dice «el plazo que marca la ley», sin cifra)",
-    "Los pendientes del hito 4 siguen: grokApiKey, WhatsApp real, proveedor de timbrado real"
+    "Desplegar Inscrito (cdk deploy) tras revisión para publicar la pestaña Adopción y las rutas /api/demo/adopcion/*",
+    "El Worker (src/) no tiene el embudo: en Cloudflare la pestaña no aparece",
+    "Sin llave de Grok: todo lo que se ve es el camino de plantillas; el camino con Grok solo está probado con transporte falso",
+    "Liga de pago alterna real (hoy se ofrece en palabras)",
+    "Los pendientes de los hitos anteriores siguen: grokApiKey, WhatsApp real, proveedor de timbrado real, desplegar PagaConCodi"
   ],
   "bloqueos": [
     {
@@ -77,16 +73,13 @@
     }
   ],
   "evidencia": [
-    "commit d3d66ba",
-    "commit 0d0445d",
-    "commit f968b01",
-    "commit ece4d7d",
-    "aws/tests/test_consentimiento.py",
-    "aws/tests/test_privacidad.py",
-    "aws/tests/test_separable.py",
-    "wordpress/aws/tests/test_separable.py",
-    "public/privacidad.html",
-    "aws/README.md#reglas-del-hackatón",
-    "wordpress/README.md"
+    "commit 88120c8",
+    "commit d30b15e",
+    "commit ca397c8",
+    "aws/inscrito/embudo.py",
+    "aws/tests/test_respaldo_reglas.py",
+    "aws/tests/test_embudo.py",
+    "public/adopcion.js",
+    "aws/README.md#adopción"
   ]
 }

@@ -4,7 +4,9 @@ Port de Inscrito (`src/`, TypeScript sobre Cloudflare) al stack que piden los bo
 **Lambda + API Gateway con funciones en Python** y **DynamoDB**. Hitos 1, 2 y 4 de 5: todo el producto del Worker
 ya está en Python, la página (`public/`) sale del mismo stack y el agente de adopción usa Grok con tope de gasto
 (sección [Grok](#grok)). Hito «reglas»: push de colegiatura solo a quien lo aceptó, aviso de privacidad en
-`/privacidad` y el plugin de WordPress separado en `wordpress/` (sección [Reglas](#reglas-del-hackatón)). El Worker
+`/privacidad` y el plugin de WordPress separado en `wordpress/` (sección [Reglas](#reglas-del-hackatón)). Hito
+«activación»: el embudo de adopción por familia, el respaldo sin modelo que entiende dudas, atorones y «no quiero», y
+la pestaña «Adopción» (sección [Adopción](#adopción)). El Worker
 de Cloudflare sigue intacto y en verde (`npm run check`); esta carpeta es independiente.
 
 ```
@@ -20,13 +22,14 @@ aws/
     whatsapp_flow.py   endpoint del WhatsApp Flow (firma de Meta, RSA-OAEP + AES-128-GCM) y su formulario
     avisos.py          avisos por ntfy (antes ntfy.ts)
     respuestas.py      respuestas de API Gateway con el mismo JSON que el Worker
+    embudo.py          embudo de adopción por familia: etapas, transiciones y papel de cada agente
     conciliacion.py · vencimiento.py · cobranza.py · agenda_cobranza.py · activacion.py
     mensajes.py · modo.py · webhooks.py · demo.py · qr.py
     ia/                grok.py (cliente de xAI) · adopcion.py (interpretar y redactar) · gasto.py (tope en DynamoDB)
     pagos/             tipos.py (interfaz y validaciones) · mock.py (CoDi simulado) · pey.py (cliente de pey) · fabrica.py
   capas/cripto/        requirements.txt de la capa de Lambda con `cryptography` (solo para el WhatsApp Flow)
   infra/               UN stack de CDK en Python: «Inscrito»
-  tests/               240 pruebas (unittest), sin red ni AWS (test_stack.py sintetiza el stack sin armar assets)
+  tests/               291 pruebas (unittest), sin red ni AWS (test_stack.py sintetiza el stack sin armar assets)
   check.sh             pruebas + cdk synth
   RESULTADO.json       resumen del hito (commit, pruebas, recursos, rutas, pendientes)
 ```
@@ -110,13 +113,15 @@ WhatsApp Flow cifran de verdad con una llave RSA de prueba generada al correr.
 | — (hito 4) | `api.py` (origen, escuela 400) · `infra/stack.py` | — | test_endurecimientos: 5 · test_stack: 8 |
 | — (reglas) | `public/privacidad.html` · `mensajes.py` · `infra/stack.py` | — | test_privacidad: 5 |
 | — (reglas) | separación de `wordpress/` | — | test_separable: 2 |
-| **Total** | | **130** | **240** |
+| — (activación) | `ia/adopcion.py` (reglas sin modelo) · `mensajes.py` | — | test_respaldo_reglas: 22 |
+| — (activación) | `embudo.py` · `tablero.py` · `api.py` | — | test_embudo: 29 |
+| **Total** | | **130** | **291** |
 
 Paridad: cada caso de los 15 archivos de `test/` está traducido con los mismos datos y las mismas
 expectativas (130 de 130). Donde el TS usa datos de una persona real (el titular de la CLABE de pruebas de
-pey), la prueba Python usa un nombre ficticio. Las 110 pruebas de más cubren lo que en el TS no tenía prueba:
+pey), la prueba Python usa un nombre ficticio. Las 161 pruebas de más cubren lo que en el TS no tenía prueba:
 el QR, el tablero sobre DynamoDB (escrituras simultáneas, alarma, TTL), la Lambda de punta a punta, Grok, el
-consentimiento del push, el aviso de privacidad y la separación del plugin. Los planes de prueba de cobranza y
+consentimiento del push, el aviso de privacidad, la separación del plugin y el embudo de adopción. Los planes de prueba de cobranza y
 agenda llevan ahora `aceptoCobroCodi: true` (con CoDi activo y el sí, todo igual que en el TS).
 Los datos viajan como diccionarios con las mismas llaves del TypeScript (`montoMXN`, `expiraEn`, `factura`…),
 así el JSON de la Lambda es el mismo que el del Worker.
@@ -145,10 +150,17 @@ Las mismas que `src/worker.ts`, con el mismo JSON:
   CoDi») y `POST /api/demo/colegiatura/qr` (`{colegiaturaId}` → QR CoDi a pedido, nunca push). `/api/activacion/resultado`
   con `pagado` trae `pregunta: "aceptoCobroCodi"`.
 - **Página:** `GET /privacidad` (estática, `public/privacidad.html`).
+- **Adopción (hito «activación», solo con `PAGOS_PROVEEDOR=mock`; si no, 403):** `POST /api/demo/adopcion/iniciar`
+  (carga las 6 familias de ejemplo y, con ellas, las colegiaturas del mes), `POST /api/demo/adopcion/respuesta`
+  (`{familiaId, texto}` → `{ficha, interpretacion, mensaje, fuente, agente, embudo, paso}`),
+  `POST /api/demo/adopcion/prueba` (`{familiaId, resultado}`: `pagado`, `rechazado` o `vencido`; 409 si esa familia
+  no tiene cobro de prueba pendiente) y `POST /api/demo/adopcion/avanzar` (`{familiaId}`: el siguiente paso del
+  agente). `GET /api/tablero` trae `adopcion: {embudo, familias}`. `/api/activacion/respuesta` puede devolver ahora
+  `paso: "no_quiere"`.
 
-`public/` solo cambió en lo que piden las Reglas: `privacidad.html`, su liga en el pie de `index.html` y junto al
-aviso corto de `app.js`, y `colegiaturas.js` (quién aceptó el cobro, pasos sin push, botones de sí, retiro y QR). La caja «lo que contesta la familia» del hito 4 no se agregó: en
-`public/` no hay pantalla de activación (nadie llama a `/api/activacion`), así que no había dónde ponerla limpia.
+`public/` cambió en lo que piden las Reglas (`privacidad.html`, su liga en el pie de `index.html` y junto al aviso
+corto de `app.js`, y `colegiaturas.js`) y, en el hito «activación», con solo agregados: `public/adopcion.js`, el
+`<main id="modo-adopcion">` y su botón de pestaña en `index.html` (ver [Adopción](#adopción)).
 
 ## Qué cambió respecto al Worker (y por qué)
 
@@ -327,6 +339,69 @@ no cobra en reposo: solo cuando una familia contesta y hay llave, con el tope de
 - **Grok con la llave real:** todo se probó con un transporte falso (ver [Grok](#grok), «Probarlo con la llave
   real»).
 
+## Adopción
+
+La métrica que manda es **familias registradas en CoDi**. Cobranza y factura son lo que pasa «ya registrados».
+El embudo vive en `embudo.py`, una ficha por familia dentro del mismo item del tablero (`t["adopcion"]`) y con la misma
+escritura condicional: dos respuestas a la vez no pierden mensajes, y el agente (reglas, Grok o plantilla) se llama una
+sola vez aunque la escritura se repita.
+
+**Etapas** (el embudo es acumulado: una registrada cuenta también como contactada y activando; `alcanzo` guarda por
+dónde pasó):
+
+| Etapa | Cuándo (lo decide el código) |
+|---|---|
+| `contactada` | sale el primer mensaje de la campaña (`contactar`) |
+| `activando` | dice un banco con CoDi (`paso: activar`) o pide ayuda con un paso (`atorado`); un banco que no paga o una duda no la mueven |
+| `registrada` | paga el cobro de prueba (`/api/demo/adopcion/prueba` con `pagado`); se le hace la pregunta del cobro por CoDi (`PREGUNTA_COBRO_CODI`). El cobro de prueba pagado no es un sí |
+| `primer_cobro` | se concilia su primera colegiatura **y** su plan tiene el sí vigente (`acepta_push`) |
+| `no_quiere` | lo dice («ya no quiero», «no me interesa», «prefiero transferencia»…); `avanzar` ya no le manda nada. Si ella vuelve a escribir un banco con CoDi, regresa a `activando` |
+
+Ya registrada, lo que escribe se lee como su sí o su no a la pregunta (`interpretar_consentimiento`; «no me sale» o una
+duda no cuentan como «no»), su retiro («ya no quiero el cobro por CoDi») o una duda; nunca se le vuelve a mandar la
+activación.
+
+**Papel de cada agente** (`agente` en la ficha: quién la atiende ahora; `null` cuando ya nadie la sigue: registrada que
+ya contestó, primer cobro o no quiere):
+
+- `campana`: el primer mensaje y hasta 2 recordatorios a quien no ha contestado.
+- `seguimiento`: lleva a quien está activando (su banco, su paso, el cobro de prueba, hasta 2 seguimientos) y la pregunta
+  del sí (1 recordatorio).
+- `soporte`: contesta dudas y atorones, y el cobro de prueba rechazado o vencido.
+
+**Qué decide el código y qué redacta el modelo.** El código decide la etapa, el agente, si va cobro de prueba, la
+liga y el siguiente paso (`siguiente`, en palabras). Lo que la familia escribió se interpreta con `atender`
+(ia/adopcion.py): sin llave (hoy), todo es plantilla; con llave, Grok solo interpreta cuando las reglas no reconocen
+banco y redacta el mensaje con marcadores. Los recordatorios, la pregunta del sí y las respuestas de una registrada son
+siempre plantillas.
+
+**El respaldo sin modelo** (`_desde_reglas` + `respaldo`), por palabras, tolerante a mayúsculas, acentos y signos:
+`duda` (catálogo cerrado: `seguridad`, `costo`, `que_es`, `datos`) la contesta y retoma el paso; `atorado` (con `paso` 1
+a 4 si el texto apunta a uno solo) da la ayuda de ese paso para el banco que dijo (o los cuatro pasos), o le pregunta el
+banco «para darte los pasos exactos»; `no_quiere` lo respeta, ofrece la liga de pago y no vuelve a preguntar el banco
+(`paso: "no_quiere"`, también con Grok). Un banco reconocido manda sobre lo demás. «Dónde» no cuenta como Dondé Banco,
+«hey» suelto no es Hey Banco y dos bancos a la vez («Bancomer o Santander») no se adivinan. Las plantillas están en
+`mensajes.py`: sin cifras de dinero ni ligas, salvo la lista oficial de Banxico y la guía del banco que pone el código.
+
+**Enlace con Colegiaturas.** Navarro, Ibarra y Salas usan la misma ficha y su plan (`familiaId`). Registrarse activa
+CoDi en el plan (`activar_codi`), el sí lo acepta (`aceptar_cobro_codi`) y el no o el retiro lo quitan
+(`retirar_cobro_codi`). El sí o el retiro que se den en Colegiaturas se ven en la ficha. Cargar las familias de
+ejemplo vuelve a cargar también las colegiaturas del mes, y cargar las colegiaturas respeta lo que ya pasó en el
+embudo.
+
+**Familias de ejemplo** (ficticias, celulares `55 0000 0011` a `16`, nunca completos en la respuesta; lo que escribe la
+familia se guarda con los números largos enmascarados): Navarro y Salas registradas con su sí, Ibarra activando con
+Banorte y atorada en el paso 1, Quintero contactada sin contestar, Olvera con su primer cobro y Rendón que no quiere.
+Su etapa y su conversación salen de las mismas funciones (con plantillas), no están escritas a mano.
+
+**La pantalla** (`public/adopcion.js`, pestaña «Adopción», la primera y la que abre si nadie pidió otra): el embudo,
+las que no quisieron, el gasto de IA contra el tope y si las respuestas salen de la IA o de plantillas; la lista de
+familias; su conversación en el teléfono simulado con una caja para contestar como la familia y frases de ejemplo; qué
+entendió el agente, qué contestó, quién lo escribió y qué agente; y los botones «Cargar familias de ejemplo», «Pagó el
+cobro de prueba» y «Siguiente paso del agente». La pestaña solo aparece si `/api/config` trae `ia` (el Worker de
+Cloudflare no tiene estas rutas). No toca `styles.css` ni el texto de los demás archivos: usa las clases que ya existen
+y un `<style>` chico dentro de su `<main>` con las variables de siempre.
+
 ## Grok
 
 **Qué hace.** Cuando una familia contesta por WhatsApp durante la activación de CoDi («no me sale», «tengo
@@ -357,7 +432,8 @@ intento. Modelo y precios por entorno, desde el contexto de CDK (`infra/cdk.json
   separados) antes de mandarlo, y nunca van nombre, celular, CLABE ni el nombre del colegio. Si la familia escribe
   su propio nombre en letras, ese sí viaja (no hay forma fiable de detectarlo).
 - No tumba al agente: sin llave, con el tope alcanzado, con error HTTP, tiempo límite, red caída, JSON roto o
-  fuera del catálogo, la respuesta es exactamente la de `responder_banco` (`fuente: "plantilla"`).
+  fuera del catálogo, la respuesta es la del respaldo sin modelo (`fuente: "plantilla"`; ver [Adopción](#adopción)):
+  igual que `responder_banco` cuando el texto trae solo un banco de la lista.
 - No pasa del tope (abajo).
 
 **La llave.** Va en el secreto que ya existe, `inscrito/pey`, como `grokApiKey` (la Lambda la ve como
