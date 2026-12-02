@@ -1,0 +1,73 @@
+# Banco de pruebas de «Paga con CoDi» (no se entrega). Lo levanta y lo baja correr.sh.
+# Todo ligado a 127.0.0.1. Proyecto: pcc-prueba. Nada sale a internet salvo bajar imágenes y plugins de WordPress.org.
+name: pcc-prueba
+
+x-wp-entorno: &wp-entorno
+  WORDPRESS_DB_HOST: db
+  WORDPRESS_DB_USER: wp
+  WORDPRESS_DB_PASSWORD: wp-prueba-local
+  WORDPRESS_DB_NAME: wp
+  WORDPRESS_DEBUG: "1"
+  WORDPRESS_CONFIG_EXTRA: |
+    define( 'WP_DEBUG_LOG', true );
+    define( 'WP_DEBUG_DISPLAY', false );
+    define( 'DISABLE_WP_CRON', true );
+    define( 'WP_ENVIRONMENT_TYPE', 'local' );
+  WP_CLI_CACHE_DIR: /tmp/wp-cli-cache
+
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: wp
+      MARIADB_USER: wp
+      MARIADB_PASSWORD: wp-prueba-local
+      MARIADB_ROOT_PASSWORD: raiz-prueba-local
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      retries: 60
+    volumes:
+      - db:/var/lib/mysql
+
+  wordpress:
+    image: wordpress:php8.3-apache
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${PCC_PUERTO_WP:?falta PCC_PUERTO_WP}:80"
+    environment: *wp-entorno
+    volumes:
+      - wp:/var/www/html
+      - ${PCC_CERTS:?falta PCC_CERTS}:/pcc-certs:ro
+
+  cli:
+    image: wordpress:cli-php8.3
+    user: "33:33"
+    depends_on:
+      - wordpress
+    command: ["sleep", "infinity"]
+    environment: *wp-entorno
+    volumes:
+      - wp:/var/www/html
+      - ${PCC_CERTS}:/pcc-certs:ro
+
+  backend:
+    image: python:3.12-slim
+    command: ["python", "-u", "/banco/servidor.py"]
+    environment:
+      AVISO_URL: http://wordpress/wp-json/paga-con-codi/v1/aviso
+      CERTS: /pcc-certs
+      PYTHONDONTWRITEBYTECODE: "1"
+    ports:
+      - "127.0.0.1:${PCC_PUERTO_CONTROL:?falta PCC_PUERTO_CONTROL}:8000"
+    volumes:
+      - ../aws/cobros:/banco/cobros:ro
+      - ../aws/infra/alta_sitio.py:/banco/infra/alta_sitio.py:ro
+      - ./backend/servidor.py:/banco/servidor.py:ro
+      - ${PCC_CERTS}:/pcc-certs:ro
+
+volumes:
+  db:
+  wp:
