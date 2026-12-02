@@ -1,17 +1,19 @@
 {
-  "encargo": "hito-5",
+  "encargo": "hito-6",
   "estado": "hecho",
-  "commit": "34e74a5",
+  "commit": "ae90a29",
   "commits": {
-    "A_backend_plugin": "581e518",
-    "A_plugin_php": "b980032",
-    "A_readme_y_limite": "bb61678",
-    "A_check_docker": "6d20a89",
-    "B_modo_real": "34e74a5"
+    "bloque_api_3": "c7b1646",
+    "translators_pot": "3597fea",
+    "tested_up_to": "ccee244",
+    "banco_pruebas": "1cb33ad",
+    "readme_banco": "6dbcf93",
+    "licencia_wc": "f34dd05",
+    "banco_version_wc": "ae90a29"
   },
   "pruebas_python": 321,
   "pruebas_wordpress": 21,
-  "pruebas_php": 36,
+  "pruebas_php": 38,
   "pruebas_ts": 130,
   "recursos_cdk": 43,
   "recursos_cdk_paga_con_codi": 14,
@@ -21,8 +23,8 @@
   },
   "zip": {
     "ruta": "~/.cache/paga-con-codi/paga-con-codi.zip (fuera del repo, no se sube)",
-    "bytes": 49749,
-    "sha256": "7f8221d45daf9df794881183fe5a3ec71961f8d6da22f8f4d9097344f098ff15",
+    "bytes": 50183,
+    "sha256": "51800921dfa601f57036e58db4239c7ab012ac289f6b3543cb71018b75711f97",
     "archivos": 19
   },
   "rutas": [
@@ -68,52 +70,24 @@
     "POST /wp-json/paga-con-codi/v1/aviso (firma Standard Webhooks)"
   ],
   "resumen": [
-    "✓ A: plugin «Paga con CoDi» (PHP 7.4+, GPL-2.0-or-later, sin Composer): ajustes con llaves que no se muestran, shortcode y bloque con quién/cuánto/concepto y casilla del sí, pasarela de WooCommerce (clásico y bloques, HPOS), aviso firmado idempotente con monto comparado, consulta de respaldo con nonce, cron de 5 min, límite por celular e IP, uninstall",
-    "✓ A: backend del plugin: la consulta a pey sin monto o con otro monto queda REVISAR; el webhook-id de pey se marca visto solo con cobro; alta_sitio.py para dar de alta un colegio",
-    "✓ A: 36 pruebas de PHP sin WordPress (dobles mínimos), corridas con PHP 7.4.33 y 8.3.37 en Docker porque el servidor no tiene php; vector de firma compartido con Python",
-    "✓ A: empacar.sh arma el zip reproducible fuera del repo (mismo sha256 dos veces)",
-    "✓ B: en modo pey el synth exige montoPrueba (0.01 a 1.00) y beneficiario; antes, sin montoPrueba la demo pública cobraba la cuota de $4,850 de verdad",
-    "✓ B: aviso de cobro real en la página (public/modo-real.js, bloque propio y oculto en modo simulado); modo_real.md y modo_real_check.py de solo lectura; README «Desplegar» describe el redespliegue",
-    "✕ Nada probado en un WordPress ni WooCommerce reales, ni en navegador (ver wordpress/README.md «Qué NO se pudo probar»)",
-    "✕ El pie de la página dice «No es un cobro real» también en modo real; el aviso nuevo lo aclara, pero el pie no se cambió (palabras existentes)",
-    "✕ Nada desplegado ni llamado: ni pey, ni AWS, ni WordPress.org",
-    "→ Texto del Reto y contrato de cesión sin publicar: los supuestos están en wordpress/README.md «Supuestos»"
+    "✓ El zip se instaló en WordPress 7.1.5 real con WooCommerce 11.3.1: 15 de 15 comprobaciones, dos veces",
+    "✓ Arreglado: bloque con API 2 (aviso de obsoleto en WP 6.9+) → API 3, con prueba de PHP",
+    "✓ Arreglado: comentario para traductores que make-pot no ligaba; .pot regenerado con wp i18n make-pot",
+    "✓ Corregido en el README: WooCommerce 11.3.1 es GPL-3.0-or-later según su license.txt",
+    "→ Sin probar: pey real y backend en AWS, PHP 7.4 y WP < 7.1 dentro de un WordPress real, MySQL, Nginx, multisitio, cachés"
   ],
   "pendientes": [
-    "Revisión de la gerencia de A y B; desplegar PagaConCodi y probar el plugin en un WordPress de prueba",
-    "Pasar la demo a modo real cuando la CLABE «Inscrito Banorte» esté Active (aws/modo_real.md) y hacer el primer cobro real de $0.01",
-    "Con celular de prueba, cualquier visitante puede mandarle solicitudes reales de $0.01 a ese celular (solo el tope de 20 req/s lo frena)",
-    "Conocido de antes: /api/demo/* sin autorizador en modo simulado, contador de Grok sin techo en el ajuste, alarma con el secreto completo, grokApiKey, WhatsApp real, proveedor de timbrado real"
+    "Probar con pey real y el stack PagaConCodi desplegado (necesita a Victor: cuenta de pey y deploy)",
+    "Botones de la pantalla miden ~28 px de alto en móvil con Twenty Twenty-Five (debajo de 44 px recomendados)"
   ],
-  "bloqueos": [
-    {
-      "que": "Sesión de AWS para desplegar PagaConCodi y redesplegar Inscrito tras la revisión",
-      "para": "victor",
-      "liga": "https://superleads.awsapps.com/start"
-    },
-    {
-      "que": "CLABE «Inscrito Banorte» en Processing; el modo real espera a que pase a Active",
-      "para": "victor",
-      "liga": "https://portal.pey.mx"
-    },
-    {
-      "que": "Firmar el contrato de cesión del bounty (solo Victor), cuando se publique",
-      "para": "victor",
-      "liga": "https://pey.build/prizes"
-    }
-  ],
+  "bloqueos": [],
   "evidencia": [
-    "commit 581e518",
-    "commit b980032",
-    "commit bb61678",
-    "commit 6d20a89",
-    "commit 34e74a5",
-    "wordpress/plugin/paga-con-codi/",
-    "wordpress/plugin/tests/",
-    "wordpress/README.md",
-    "aws/modo_real.md",
-    "aws/modo_real_check.py",
-    "aws/tests/test_modo_real.py",
-    "public/modo-real.js"
-  ]
+    "wordpress/pruebas-wp/correr.sh",
+    "wordpress/pruebas-wp/pruebas.mjs",
+    "wordpress/pruebas-wp/capturas/ (ignoradas por git)"
+  ],
+  "wordpress_real": {
+    "comprobaciones": "15 de 15 (dos corridas seguidas de wordpress/pruebas-wp/correr.sh)",
+    "versiones": "WordPress 7.1.5, WooCommerce 11.3.1, PHP 8.3.37 (Apache 2.4.71 y wp-cli 3.0.1), MariaDB 11.4.14, Chrome 157.0.8103.38, Twenty Twenty-Five 1.5"
+  }
 }
