@@ -180,17 +180,11 @@ class InscritoStack(Stack):
 
         api = apigw.HttpApi(self, "HttpApi", api_name="inscrito")
         integracion = integraciones.HttpLambdaIntegration("Lambda", api_fn)
-        get, post = apigw.HttpMethod.GET, apigw.HttpMethod.POST
-        for ruta, metodos in (("/api/{proxy+}", [get, post]),
-                              ("/webhooks/codi", [post]),
-                              ("/webhooks/facturacion", [post]),
-                              ("/webhooks/whatsapp-flow", [post]),
-                              ("/llms.txt", [get]),
-                              ("/agente/oferta.json", [get]),
-                              ("/cobros", [post]),
-                              ("/cobros/{id}", [get]),
-                              ("/webhooks/pey/{sitioId}", [post])):
-            api.add_routes(path=ruta, methods=metodos, integration=integracion)
+        # Cualquier método llega a la Lambda: así un GET a un webhook responde 405 «Usa POST», como el Worker
+        # (con rutas por método, API Gateway contestaría 404 antes de llegar a la Lambda).
+        for ruta in ("/api/{proxy+}", "/webhooks/codi", "/webhooks/facturacion", "/webhooks/whatsapp-flow",
+                     "/llms.txt", "/agente/oferta.json", "/cobros", "/cobros/{id}", "/webhooks/pey/{sitioId}"):
+            api.add_routes(path=ruta, methods=[apigw.HttpMethod.ANY], integration=integracion)
         # Tope de peticiones por segundo para todo el API (la demo es pública).
         etapa = api.default_stage.node.default_child
         etapa.default_route_settings = apigw.CfnStage.RouteSettingsProperty(

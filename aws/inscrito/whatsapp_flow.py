@@ -83,15 +83,20 @@ def importar_llave_privada(pem_o_base64: str):
     """Llave privada del negocio en PEM PKCS#8 («BEGIN PRIVATE KEY») o en base64 del DER. Meta sugiere
     `openssl genrsa`, que da PKCS#1; aquí (como en el Worker) se pide PKCS#8:
       openssl pkcs8 -topk8 -nocrypt -in privada.pem -out privada-pkcs8.pem"""
+    from cryptography.hazmat.primitives import serialization  # noqa: PLC0415
     from cryptography.hazmat.primitives.asymmetric import rsa  # noqa: PLC0415
-    from cryptography.hazmat.primitives.serialization import load_der_private_key  # noqa: PLC0415
 
+    pkcs1 = "La llave está en PKCS#1: conviértela a PKCS#8 (openssl pkcs8 -topk8 -nocrypt)"
     if "BEGIN RSA PRIVATE KEY" in pem_o_base64:
-        raise ValueError("La llave está en PKCS#1: conviértela a PKCS#8 (openssl pkcs8 -topk8 -nocrypt)")
+        raise ValueError(pkcs1)
     der = base64.b64decode(re.sub(r"\s+", "", re.sub(r"-----[^-]+-----", "", pem_o_base64)))
-    llave = load_der_private_key(der, password=None)
+    llave = serialization.load_der_private_key(der, password=None)
     if not isinstance(llave, rsa.RSAPrivateKey):
         raise ValueError("La llave del Flow debe ser RSA")
+    # Como WebCrypto (importKey "pkcs8"): solo PKCS#8; un DER en PKCS#1 también se rechaza.
+    if llave.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8,
+                           serialization.NoEncryption()) != der:
+        raise ValueError(pkcs1)
     return llave
 
 

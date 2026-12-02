@@ -128,6 +128,12 @@ class PruebasWhatsappFlow(unittest.TestCase):
         pkcs1 = PRIVADA.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
                                       serialization.NoEncryption()).decode()
         self.assertRaisesRegex(ValueError, "PKCS#8", importar_llave_privada, pkcs1)
+        # Además (Python): el DER de PKCS#1 en base64 también se rechaza, como en WebCrypto; el de PKCS#8 entra.
+        der1 = PRIVADA.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.TraditionalOpenSSL,
+                                     serialization.NoEncryption())
+        self.assertRaisesRegex(ValueError, "PKCS#8", importar_llave_privada, base64.b64encode(der1).decode())
+        der8 = PRIVADA.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+        self.assertIsNotNone(importar_llave_privada(base64.b64encode(der8).decode()))
 
     def test_formulario_valido_contacto_del_directorio(self):
         self.assertEqual(validar_formulario_cobro(BASE), {

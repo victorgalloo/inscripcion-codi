@@ -106,10 +106,8 @@ class FacturacionHttp:
         return enc_resp, texto
 
     def _factura(self, texto: bytes) -> Factura:
-        try:
-            f = json.loads(texto)
-        except ValueError:
-            f = None
+        # Como `res.json()` del TS: un cuerpo que no es JSON es un error sin status (no reintentable; 422 en rutas).
+        f = json.loads(texto)
         if not isinstance(f, dict) or not isinstance(f.get("id"), str) or not f.get("estado"):
             raise ErrorFacturacion(502, "Respuesta del proveedor fuera del contrato (falta id o estado)")
         return {**f, "proveedor": "http", "metadatos": f.get("metadatos") if f.get("metadatos") is not None else {}}
