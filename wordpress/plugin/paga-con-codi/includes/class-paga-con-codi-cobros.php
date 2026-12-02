@@ -162,7 +162,7 @@ final class Paga_Con_Codi_Cobros {
 	}
 
 	/**
-	 * Límite por IP y por celular, con transients (ventana que se renueva).
+	 * Límite por IP (20 cada 10 min: detrás de un proxy muchas familias comparten IP) y por celular (3 por hora), con transients (ventana que se renueva).
 	 *
 	 * @param string $clave  Clave.
 	 * @param int    $max    Máximo.
@@ -205,7 +205,7 @@ final class Paga_Con_Codi_Cobros {
 			}
 		}
 		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
-		if ( ! self::permitir( 'ip|' . $ip, 6, 600 ) || ( null !== $celular && ! self::permitir( 'cel|' . $celular, 3, 3600 ) ) ) {
+		if ( ! self::permitir( 'ip|' . $ip, 20, 600 ) || ( null !== $celular && ! self::permitir( 'cel|' . $celular, 3, 3600 ) ) ) {
 			return self::error( 'limite', __( 'Hiciste varias solicitudes seguidas. Espera unos minutos.', 'paga-con-codi' ), 429 );
 		}
 
