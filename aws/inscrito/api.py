@@ -338,7 +338,14 @@ class App:
         if s.get("action") != "data_exchange" or s.get("screen") != flow.PANTALLA_COBRO:
             return pantalla(error_message="Pantalla desconocida")
         datos = s.get("data") if isinstance(s.get("data"), dict) else {}
-        f = flow.validar_formulario_cobro(datos, solo_ficticios=self.env.get("PAGOS_PROVEEDOR") == "mock")
+        if self.env.get("PAGOS_PROVEEDOR") == "pey":
+            # Con pey, el Flow solo cobra al celular de prueba (secreto celularPrueba) y hasta el monto de prueba.
+            celular, monto = celular_destino(self.env, ""), numero_js(self.env.get("PEY_MONTO_PRUEBA_MXN") or "")
+            if not celular or not (math.isfinite(monto) and monto > 0):
+                return pantalla(error_message="Con pey, el Flow necesita el celular y el monto de prueba configurados")
+            f = flow.validar_formulario_cobro(datos, solo_celular=celular, monto_max=monto)
+        else:
+            f = flow.validar_formulario_cobro(datos, solo_ficticios=self.env.get("PAGOS_PROVEEDOR") == "mock")
         if not f["ok"]:
             return pantalla(error_message=f["error"], campo_error=f["campo"])
 

@@ -228,9 +228,11 @@ def _numero(texto: str) -> float:
 
 
 def validar_formulario_cobro(data: dict[str, Any], contactos: list[dict[str, str]] | None = None,
-                             solo_ficticios: bool = False) -> dict[str, Any]:
+                             solo_ficticios: bool = False, solo_celular: str | None = None,
+                             monto_max: float | None = None) -> dict[str, Any]:
     """Valida lo que mandó el formulario (todo llega como texto). `solo_ficticios`: en la demo pública solo se
-    aceptan números que empiezan con 0000, para que nadie escriba uno real.
+    aceptan números que empiezan con 0000, para que nadie escriba uno real. `solo_celular` y `monto_max` (modo
+    pey): el único celular al que se cobra (el de prueba, sea escrito o de la lista) y el monto máximo (el de prueba).
     `{"ok": True, "contacto", "montoMXN", "concepto", "vigenciaSegundos"}` o `{"ok": False, "campo", "error"}`."""
     contactos = CONTACTOS_DEMO if contactos is None else contactos
 
@@ -246,6 +248,8 @@ def validar_formulario_cobro(data: dict[str, Any], contactos: list[dict[str, str
         return mal("monto", "El monto debe ser mayor a $0")
     if monto > MONTO_MAX_CONTACTO:
         return mal("monto", "En la demo, el monto máximo es $12,000.00")
+    if monto_max is not None and not monto <= monto_max:
+        return mal("monto", f"Con pey en pruebas, el monto máximo es ${monto_max:,.2f}")
 
     original = _texto(data.get("concepto")).strip()
     if not original:
@@ -269,6 +273,8 @@ def validar_formulario_cobro(data: dict[str, Any], contactos: list[dict[str, str
         if not c:
             return mal("contacto", "Elige un contacto o escribe su número")
         contacto = {"nombre": c["nombre"], "celular": c["celular"]}
+    if solo_celular is not None and contacto["celular"] != solo_celular:
+        return mal("celular" if escrito else "contacto", "Con pey en pruebas, solo se cobra al celular de prueba")
 
     vigencia = _numero(_texto(data.get("vigencia")))
     if vigencia not in VIGENCIAS_MIN:
