@@ -1,5 +1,5 @@
-"""Almacén sobre DynamoDB: sustituye al storage del Durable Object `Tablero` (src/tablero.ts) y guarda
-también los datos del plugin de WordPress. UNA tabla, llaves `pk` (partición) y `sk` (orden).
+"""Almacén sobre DynamoDB: sustituye al storage del Durable Object `Tablero` (src/tablero.ts). UNA tabla,
+llaves `pk` (partición) y `sk` (orden).
 
   pk                     sk          qué es
   escuela#<escuelaId>    tablero     el tablero de admisiones de un colegio (en la demo, uno por visitante):
@@ -7,10 +7,7 @@ también los datos del plugin de WordPress. UNA tabla, llaves `pk` (partición) 
                                      ya vistos y celulares), `version`, `ttl`, y `alarma`/`alarmaEn` si hay
                                      un vencimiento o un paso de cobranza por revisar (índice disperso
                                      `alarmas`, lo lee la Lambda programada).
-  sitio#<sitioId>        -           plugin: sitio WordPress (SHA-256 de su llave, ARN de su secreto)
-  cobro#<cobroId>        -           plugin: un cobro
-  pey#<peyId>            -           plugin: enlace del id de pey al cobro
-  evento#<webhookId>     -           plugin: idempotencia de webhooks (se escribe solo si no existe)
+  ia#gasto               grok        contador de gasto de Grok (ia/gasto.py)
 
 Concurrencia. El Durable Object era de un solo hilo por escuela; DynamoDB no. Cada escritura del tablero
 es CONDICIONAL a la versión que se leyó (`version = :leida`, bloqueo optimista). Si otra Lambda escribió
@@ -29,27 +26,27 @@ import threading
 from decimal import Decimal
 from typing import Any, Protocol
 
-SK_PLUGIN = "-"
+SK_OMISION = "-"  # sk de los items sueltos (sin orden)
 SK_TABLERO = "tablero"
 INDICE_ALARMAS = "alarmas"
 ALARMA_PENDIENTE = "pendiente"
 
 
 class Tabla(Protocol):
-    def obtener(self, pk: str, sk: str = SK_PLUGIN) -> dict[str, Any] | None: ...
+    def obtener(self, pk: str, sk: str = SK_OMISION) -> dict[str, Any] | None: ...
 
     def poner(self, item: dict[str, Any], solo_si_nuevo: bool = False) -> bool:
         """Escribe el item. Con `solo_si_nuevo`, solo si no existe (False si ya existía)."""
         ...
 
-    def actualizar(self, pk: str, campos: dict[str, Any], sk: str = SK_PLUGIN) -> None: ...
+    def actualizar(self, pk: str, campos: dict[str, Any], sk: str = SK_OMISION) -> None: ...
 
     def poner_si_version(self, item: dict[str, Any], version_leida: int | None) -> bool:
         """Escribe el item solo si su `version` sigue siendo `version_leida` (None = no existía).
         False si otra escritura ganó: hay que volver a leer."""
         ...
 
-    def borrar(self, pk: str, sk: str = SK_PLUGIN) -> None: ...
+    def borrar(self, pk: str, sk: str = SK_OMISION) -> None: ...
 
     def con_alarma_vencida(self, hasta: int) -> list[str]:
         """Las `pk` cuya alarma (`alarmaEn`, unix s) ya llegó."""
@@ -64,9 +61,9 @@ class TablaMemoria:
         self._candado = threading.Lock()
 
     def _llave(self, item: dict[str, Any]) -> tuple[str, str]:
-        return item["pk"], item.get("sk", SK_PLUGIN)
+        return item["pk"], item.get("sk", SK_OMISION)
 
-    def obtener(self, pk: str, sk: str = SK_PLUGIN) -> dict[str, Any] | None:
+    def obtener(self, pk: str, sk: str = SK_OMISION) -> dict[str, Any] | None:
         with self._candado:
             item = self.items.get((pk, sk))
             return copy.deepcopy(item) if item is not None else None
@@ -79,7 +76,7 @@ class TablaMemoria:
             self.items[llave] = {**copy.deepcopy(_sin_nulos(item)), "sk": llave[1]}
             return True
 
-    def actualizar(self, pk: str, campos: dict[str, Any], sk: str = SK_PLUGIN) -> None:
+    def actualizar(self, pk: str, campos: dict[str, Any], sk: str = SK_OMISION) -> None:
         with self._candado:
             self.items.setdefault((pk, sk), {"pk": pk, "sk": sk}).update(copy.deepcopy(_sin_nulos(campos)))
 
@@ -92,7 +89,7 @@ class TablaMemoria:
             self.items[llave] = {**copy.deepcopy(_sin_nulos(item)), "sk": llave[1]}
             return True
 
-    def borrar(self, pk: str, sk: str = SK_PLUGIN) -> None:
+    def borrar(self, pk: str, sk: str = SK_OMISION) -> None:
         with self._candado:
             self.items.pop((pk, sk), None)
 
@@ -112,18 +109,18 @@ class TablaDynamo:
             recurso = boto3.resource("dynamodb")
         self._t = recurso.Table(nombre)
 
-    def obtener(self, pk: str, sk: str = SK_PLUGIN) -> dict[str, Any] | None:
+    def obtener(self, pk: str, sk: str = SK_OMISION) -> dict[str, Any] | None:
         # Lectura fuerte: el tablero no puede leer una versión vieja (el Durable Object nunca lo hacía).
         r = self._t.get_item(Key={"pk": pk, "sk": sk}, ConsistentRead=True)
         return _de_dynamo(r.get("Item"))
 
     def poner(self, item: dict[str, Any], solo_si_nuevo: bool = False) -> bool:
-        args: dict[str, Any] = {"Item": _a_dynamo({"sk": SK_PLUGIN, **item})}
+        args: dict[str, Any] = {"Item": _a_dynamo({"sk": SK_OMISION, **item})}
         if solo_si_nuevo:
             args["ConditionExpression"] = "attribute_not_exists(pk)"
         return self._condicional(args)
 
-    def actualizar(self, pk: str, campos: dict[str, Any], sk: str = SK_PLUGIN) -> None:
+    def actualizar(self, pk: str, campos: dict[str, Any], sk: str = SK_OMISION) -> None:
         valores = _a_dynamo(campos)
         nombres = {f"#c{i}": k for i, k in enumerate(valores)}
         expr = "SET " + ", ".join(f"#c{i} = :v{i}" for i in range(len(valores)))
@@ -131,7 +128,7 @@ class TablaDynamo:
                             ExpressionAttributeValues={f":v{i}": v for i, v in enumerate(valores.values())})
 
     def poner_si_version(self, item: dict[str, Any], version_leida: int | None) -> bool:
-        args: dict[str, Any] = {"Item": _a_dynamo({"sk": SK_PLUGIN, **item})}
+        args: dict[str, Any] = {"Item": _a_dynamo({"sk": SK_OMISION, **item})}
         if version_leida is None:
             args["ConditionExpression"] = "attribute_not_exists(pk)"
         else:
@@ -140,7 +137,7 @@ class TablaDynamo:
             args["ExpressionAttributeValues"] = {":v": version_leida}
         return self._condicional(args)
 
-    def borrar(self, pk: str, sk: str = SK_PLUGIN) -> None:
+    def borrar(self, pk: str, sk: str = SK_OMISION) -> None:
         self._t.delete_item(Key={"pk": pk, "sk": sk})
 
     def con_alarma_vencida(self, hasta: int) -> list[str]:

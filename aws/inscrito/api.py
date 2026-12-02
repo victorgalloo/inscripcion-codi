@@ -27,7 +27,6 @@ Modo «Cobrar a un contacto» (whatsapp_flow.py):
 Agente facturador (facturas.py):
   POST /api/facturas · GET /api/facturas/{id} · GET /api/facturas/{id}/pdf|xml · POST /api/facturas/{id}/cancelar
   POST /api/facturas/datos-fiscales · POST /webhooks/facturacion
-Plugin de WordPress (plugin.py): POST /cobros · GET /cobros/{id} · POST /webhooks/pey/{sitioId}
 
 Además, `alarma` es el handler de la regla de EventBridge (cada minuto): sustituye a la alarma del
 Durable Object (ver tablero.py).
@@ -49,7 +48,6 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 from urllib.parse import parse_qs, unquote
 
-from . import plugin
 from .activacion import mensaje_tras_prueba, responder_banco
 from .agente import (
     ESCUELA_AGENTE_DEFAULT,
@@ -137,7 +135,7 @@ class App:
     """Las rutas, sin AWS: la Lambda la arma con DynamoDB y Secrets Manager; las pruebas, en memoria y con
     transportes falsos (sin red)."""
 
-    def __init__(self, tabla: Tabla, env: Mapping[str, Any], servicio_plugin: plugin.Servicio | None = None,
+    def __init__(self, tabla: Tabla, env: Mapping[str, Any],
                  ahora_ms: Callable[[], int] = lambda: int(time.time() * 1000),
                  pagos: Callable[[Mapping[str, Any]], Any] | None = None,
                  facturacion: Callable[[Mapping[str, Any]], Any] | None = None,
@@ -147,7 +145,6 @@ class App:
                  transporte_grok: ia_grok.Transporte | None = None):
         self.tabla = tabla
         self.env = env
-        self.plugin = servicio_plugin
         self.ahora_ms = ahora_ms
         # El proveedor usa el mismo reloj que el tablero (en el Worker los dos eran Date.now()).
         self.pagos = pagos or (lambda e: crear_pagos(e, ahora=lambda: self.ahora_ms() // 1000))
@@ -202,11 +199,6 @@ class App:
                     return respuesta({"error": "Usa GET"}, 405)
                 escuela = _escuela_agente(consulta.get("escuela"))
                 return respuesta(construir_llms_txt(self.env, origen, self.tablero(escuela).estado()["leads"]), tipo=TEXTO)
-            partes = [p for p in ruta.split("/") if p]
-            if self.plugin is not None:
-                r = plugin.manejar(self.plugin, metodo, partes, enc, cuerpo)
-                if r is not None:
-                    return respuesta(r[1], r[0])
             if ruta.startswith("/api/"):
                 return self.api(metodo, ruta, consulta, cuerpo, enc, origen)
             return respuesta({"error": "No encontrado"}, 404)
@@ -731,19 +723,6 @@ def _leer_secreto_pey() -> dict[str, str]:
     return json.loads(_secrets_manager().get_secret_value(SecretId=arn)["SecretString"])
 
 
-def _credenciales_plugin() -> Callable[[str], dict[str, str]]:
-    sm, cache = None, {}
-
-    def leer(arn: str) -> dict[str, str]:
-        nonlocal sm
-        if arn not in cache:
-            sm = sm or _secrets_manager()
-            cache[arn] = json.loads(sm.get_secret_value(SecretId=arn)["SecretString"])
-        return cache[arn]
-
-    return leer
-
-
 # Lo único que la Lambda toma del entorno (lo demás, como las credenciales de AWS, nunca entra a `env`).
 VARIABLES = ("PAGOS_PROVEEDOR", "PEY_MONTO_PRUEBA_MXN", "PEY_BENEFICIARIO", "NTFY_TEMA", "NTFY_BASE",
              "FACTURACION_PROVEEDOR", "FACTURACION_URL", "FACTURACION_AUTH_CABECERA", "FACTURACION_AUTH_PREFIJO",
@@ -762,8 +741,7 @@ def _armar() -> App:  # pragma: no cover — solo en Lambda
         tabla = TablaDynamo(os.environ["TABLA"])
         base = {k: os.environ[k] for k in VARIABLES if os.environ.get(k)}
         env = EnvLambda({"PAGOS_PROVEEDOR": "mock", **base}, _leer_secreto_pey)
-        _app = App(tabla, env, plugin.Servicio(tabla, _credenciales_plugin()),
-                   gasto_ia=GastoDynamo(os.environ["TABLA"]))
+        _app = App(tabla, env, gasto_ia=GastoDynamo(os.environ["TABLA"]))
     return _app
 
 

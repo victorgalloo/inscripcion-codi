@@ -1,7 +1,7 @@
 """PagosCoDiPey: cliente de la API pública de pey (https://docs.pey.mx). Port de `src/pagos/pey.ts`.
 
-Es el ÚNICO cliente de pey en Python: lo usan Inscrito (api.py, tablero.py) y el plugin de WordPress
-(plugin.py). Antes vivía en `wordpress/aws/cobros/pey.py`.
+Es el cliente de pey de Inscrito (api.py, tablero.py, agente.py). El plugin de WordPress tiene el suyo
+(es un entregable aparte y no comparte código con Inscrito).
 
   POST /codi/pn                   → Mensaje de Cobro push al celular (200: {transactionId, codiId})
   POST /codi/qr                   → Mensaje de Cobro en QR           (201: {id, qrString})

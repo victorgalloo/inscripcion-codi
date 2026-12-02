@@ -1,41 +1,36 @@
-"""Backend del plugin «Paga con CoDi» para sitios de colegios en WordPress (bounty WordPress de pey).
+"""Lambda del plugin «Paga con CoDi» para sitios de colegios en WordPress (bounty WordPress de pey).
 
-Antes era su propia Lambda (`wordpress/aws/cobros/app.py`); ahora lo sirve la misma Lambda de Inscrito
-(api.py) con el mismo cliente de pey (pagos/pey.py) y la misma tabla de DynamoDB (almacen.py).
+API Gateway (HTTP API, payload 2.0) → esta Lambda → API de pey · DynamoDB (su propia tabla).
+Es el entregable separable del bounty: vive solo en `wordpress/` y no importa nada de Inscrito (`aws/`).
 
   POST /cobros                  El sitio WordPress pide un cobro CoDi para un pedido o colegiatura.
                                 Con celular → push CoDi al banco de la familia; sin celular → QR.
   GET  /cobros/{id}             Estado del cobro (el plugin lo consulta mientras la familia paga).
                                 Si sigue pendiente y ya venció, se pregunta a pey (no avisa rechazos).
-  POST /webhooks/pey/{sitioId}  pey avisa el pago (firma Standard Webhooks) → cobro PAGADO, idempotente,
-                                y aviso firmado al sitio WordPress para que marque el pedido como pagado.
+  POST /webhooks/pey/{sitioId}  pey avisa el pago (firma Standard Webhooks) → cobro PAGADO, idempotente por
+                                `webhook-id`, monto comparado, y aviso firmado al sitio WordPress.
 
-Auth del sitio: encabezados `X-Sitio` + `Authorization: Bearer <llave del sitio>`; en DynamoDB solo vive
-el SHA-256 de la llave. Las llaves de pey de cada colegio viven en AWS Secrets Manager (nunca en la tabla).
-Cada colegio es titular de su cuenta de pey y su CLABE: el plugin solo opera la integración.
-
-Llaves de la tabla (pk; sk = "-"):
-  sitio#<sitioId>   → {llaveSha256, secretoArn, avisoUrl, nombre}
-  cobro#<cobroId>   → el cobro
-  pey#<peyId>       → {cobroId} para casar el webhook con el cobro
-  evento#<webhookId>→ idempotencia de webhooks (escritura condicional: solo si no existe)
+Auth del sitio: `X-Sitio` + `Authorization: Bearer <llave del sitio>`; en la tabla solo vive el SHA-256 de la
+llave. Las llaves de pey de cada colegio viven en Secrets Manager (`paga-con-codi/<sitio>`), nunca en la tabla.
+Cada colegio es titular de su cuenta de pey y de su CLABE: el plugin solo opera la integración.
 """
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
+import os
 import secrets
 import time
 from typing import Any, Callable
 
-from .almacen import Tabla
-from .pagos import pey
-from .pagos.tipos import ErrorValidacion, enmascarar_celular
-from .webhooks import firmar_webhook, verificar_webhook
+from . import firma, pey
+from .tabla import Tabla, TablaDynamo
 
-RETENCION_SEGUNDOS = 400 * 24 * 3600  # TTL de DynamoDB: un ciclo escolar y algo más
+RETENCION_SEGUNDOS = 400 * 24 * 3600  # TTL: un ciclo escolar y algo más
+RETENCION_EVENTOS = 7 * 24 * 3600
 
 
 def sha256(texto: str) -> str:
@@ -46,16 +41,16 @@ class Servicio:
     """La lógica, sin AWS: la Lambda la arma con DynamoDB, Secrets Manager y urllib."""
 
     def __init__(self, tabla: Tabla, credenciales: Callable[[str], dict[str, str]],
-                 cliente: Callable[[dict[str, str]], pey.PagosCoDiPey] | None = None,
+                 cliente: Callable[[dict[str, str]], pey.ClientePey] | None = None,
                  avisar: Callable[[str, str, dict[str, Any]], None] | None = None,
                  ahora: Callable[[], int] = lambda: int(time.time())):
         self.tabla = tabla
         self.credenciales = credenciales  # secretoArn → {peyApiKey, peyWebhookSecret, bankAccountId?, avisoSecreto}
-        self.cliente = cliente or (lambda c: pey.PagosCoDiPey(c["peyApiKey"], c.get("bankAccountId")))
+        self.cliente = cliente or (lambda c: pey.ClientePey(c["peyApiKey"], c.get("bankAccountId")))
         self.avisar = avisar or avisar_sitio
         self.ahora = ahora
 
-    # --- sitio ---------------------------------------------------------------------------------
+    # ───────── sitio ─────────
     def autenticar(self, encabezados: dict[str, str]) -> dict[str, Any] | None:
         sitio_id = encabezados.get("x-sitio", "")
         auth = encabezados.get("authorization", "")
@@ -66,15 +61,15 @@ class Servicio:
             return None
         return {**sitio, "sitioId": sitio_id}
 
-    # --- cobros --------------------------------------------------------------------------------
+    # ───────── cobros ─────────
     def crear_cobro(self, sitio: dict[str, Any], datos: dict[str, Any]) -> dict[str, Any]:
         pedido = str(datos.get("pedido") or "")[:64]
         if not pedido:
-            raise ErrorValidacion("Falta el pedido de WordPress")
+            raise pey.ErrorValidacion("Falta el pedido de WordPress")
         try:
             vigencia = int(datos.get("vigencia") or 1800)
         except (TypeError, ValueError) as e:
-            raise ErrorValidacion("La vigencia mínima es de 360 segundos") from e
+            raise pey.ErrorValidacion(f"La vigencia mínima es de {pey.VIGENCIA_MIN} segundos") from e
         solicitud = {
             "montoMXN": datos.get("monto"), "concepto": str(datos.get("concepto") or ""),
             "referencia": str(datos.get("referencia") or "")[:7] or _referencia(pedido),
@@ -95,7 +90,7 @@ class Servicio:
             "medio": medio, "peyId": pey_id, "monto": solicitud["montoMXN"], "concepto": solicitud["concepto"],
             "referencia": solicitud["referencia"], "estado": "PENDIENTE", "creadoEn": ahora,
             "expiraEn": ahora + solicitud["vigenciaSegundos"], "ttl": ahora + RETENCION_SEGUNDOS,
-            "celular": enmascarar_celular(celular) if celular else None, "qrString": r.get("qrString"),
+            "celular": pey.enmascarar_celular(celular) if celular else None, "qrString": r.get("qrString"),
         }
         self.tabla.poner(cobro)
         self.tabla.poner({"pk": f"pey#{pey_id}", "cobroId": cobro["pk"][6:], "ttl": cobro["ttl"]})
@@ -107,7 +102,7 @@ class Servicio:
             return None
         if cobro["estado"] == "PENDIENTE" and self.ahora() >= cobro["expiraEn"]:
             cli = self.cliente(self.credenciales(sitio["secretoArn"]))
-            e = cli.estado_cobro({"medio": cobro["medio"], "id": cobro["peyId"]})
+            e = cli.estado_cobro(cobro["medio"], cobro["peyId"])
             if e["estado"] == "PAGADO":
                 cobro = self._marcar_pagado(cobro, e.get("transaccionId"), e.get("pagadoEn"), e.get("claveRastreo"))
             else:
@@ -115,19 +110,19 @@ class Servicio:
                 cobro = {**cobro, "estado": "VENCIDO"}
         return publico(cobro)
 
-    # --- webhook de pey ------------------------------------------------------------------------
+    # ───────── webhook de pey ─────────
     def webhook(self, sitio_id: str, encabezados: dict[str, str], cuerpo: str) -> tuple[int, dict[str, Any]]:
         sitio = self.tabla.obtener(f"sitio#{sitio_id}")
         if not sitio:
             return 404, {"error": "Sitio desconocido"}
         cred = self.credenciales(sitio["secretoArn"])
-        v = verificar_webhook(cred["peyWebhookSecret"], encabezados, cuerpo, self.ahora())
+        v = firma.verificar(cred["peyWebhookSecret"], encabezados, cuerpo, self.ahora())
         if not v["ok"]:
             return 401, {"error": v["motivo"]}
-        if not self.tabla.poner({"pk": f"evento#{v['id']}", "ttl": self.ahora() + 7 * 24 * 3600}, solo_si_nuevo=True):
+        if not self.tabla.poner({"pk": f"evento#{v['id']}", "ttl": self.ahora() + RETENCION_EVENTOS}, solo_si_nuevo=True):
             return 200, {"ok": True, "repetido": True}
         try:
-            pago = pey.interpretar_evento_pey(json.loads(cuerpo))
+            pago = pey.interpretar_evento(json.loads(cuerpo))
         except ValueError as e:  # ErrorValidacion y JSON inválido
             return 200, {"ok": True, "ignorado": str(e)}  # 200 para que pey no reintente eventos ajenos
         # El push se identifica por su transacción; el QR, por el id del QR que se pagó.
@@ -140,16 +135,16 @@ class Servicio:
             self.tabla.actualizar(cobro["pk"], {"estado": "REVISAR", "montoRecibido": pago["montoMXN"]})
             return 200, {"ok": True, "revisar": "El monto pagado no coincide"}
         if cobro["estado"] != "PAGADO":
-            cobro = self._marcar_pagado(cobro, pago["transaccionId"], pago.get("pagadoEn") or None,
-                                        pago.get("claveRastreo"))
+            cobro = self._marcar_pagado(cobro, pago["transaccionId"], pago.get("pagadoEn"), pago.get("claveRastreo"))
             if sitio.get("avisoUrl"):
                 self.avisar(sitio["avisoUrl"], cred["avisoSecreto"], publico(cobro))
         return 200, {"ok": True}
 
     def _marcar_pagado(self, cobro: dict[str, Any], tx: str | None, pagado_en: Any, rastreo: str | None) -> dict[str, Any]:
-        campos = {"estado": "PAGADO", "transaccionId": tx, "pagadoEn": pagado_en or self.ahora(), "claveRastreo": rastreo}
-        self.tabla.actualizar(cobro["pk"], {k: v for k, v in campos.items() if v is not None})
-        return {**cobro, **{k: v for k, v in campos.items() if v is not None}}
+        campos = {k: v for k, v in {"estado": "PAGADO", "transaccionId": tx, "pagadoEn": pagado_en or self.ahora(),
+                                    "claveRastreo": rastreo}.items() if v is not None}
+        self.tabla.actualizar(cobro["pk"], campos)
+        return {**cobro, **campos}
 
 
 def _referencia(pedido: str) -> str:
@@ -158,45 +153,77 @@ def _referencia(pedido: str) -> str:
 
 
 def publico(cobro: dict[str, Any]) -> dict[str, Any]:
+    """Lo que ve el sitio: sin llaves internas y con el celular enmascarado."""
     campos = ("pedido", "medio", "monto", "concepto", "referencia", "estado", "expiraEn", "celular",
               "qrString", "pagadoEn", "claveRastreo")
     return {"id": cobro["pk"][6:], **{k: cobro[k] for k in campos if cobro.get(k) is not None}}
 
 
 def avisar_sitio(url: str, secreto: str, cobro: dict[str, Any]) -> None:
-    """Avisa al plugin con la misma firma Standard Webhooks que usa pey. Si falla, el plugin igual se
-    entera al consultar GET /cobros/{id}."""
+    """Avisa al plugin con la misma firma Standard Webhooks que usa pey. Si falla, el plugin igual se entera
+    al consultar GET /cobros/{id}."""
     cuerpo = json.dumps({"type": "cobro.pagado", "cobro": cobro}, ensure_ascii=False)
     id_, ts = "aviso_" + cobro["id"], int(time.time())
     enc = {"Content-Type": "application/json", "webhook-id": id_, "webhook-timestamp": str(ts),
-           "webhook-signature": firmar_webhook(secreto, id_, ts, cuerpo)}
+           "webhook-signature": firma.firmar(secreto, id_, ts, cuerpo)}
     try:
         pey.transporte_urllib("POST", url, enc, cuerpo.encode())
     except OSError:
         pass
 
 
-# --- rutas del plugin (las llama api.py) ---------------------------------------------------------
+# ───────── HTTP API ─────────
 
-def manejar(servicio: Servicio, metodo: str, partes: list[str], enc: dict[str, str], cuerpo: str) -> tuple[int, dict[str, Any]] | None:
-    """Atiende /cobros, /cobros/{id} y /webhooks/pey/{sitioId}. None si la ruta no es del plugin."""
-    es_webhook = partes[:2] == ["webhooks", "pey"] and len(partes) == 3
-    es_cobro = partes[:1] == ["cobros"] and len(partes) <= 2
-    if not es_webhook and not es_cobro:
-        return None
+def _resp(status: int, cuerpo: dict[str, Any]) -> dict[str, Any]:
+    return {"statusCode": status, "headers": {"Content-Type": "application/json; charset=utf-8"},
+            "body": json.dumps(cuerpo, ensure_ascii=False)}
+
+
+def manejar(servicio: Servicio, evento: dict[str, Any]) -> dict[str, Any]:
+    metodo = evento.get("requestContext", {}).get("http", {}).get("method", "GET")
+    enc = {k.lower(): v for k, v in (evento.get("headers") or {}).items()}
+    cuerpo = evento.get("body") or ""
+    if evento.get("isBase64Encoded"):
+        cuerpo = base64.b64decode(cuerpo).decode()
+    partes = [p for p in (evento.get("rawPath") or "/").split("/") if p]
     try:
-        if es_webhook:
-            return servicio.webhook(partes[2], enc, cuerpo) if metodo == "POST" else (405, {"error": "Usa POST"})
+        if partes[:2] == ["webhooks", "pey"] and len(partes) == 3:
+            return _resp(*servicio.webhook(partes[2], enc, cuerpo)) if metodo == "POST" else _resp(405, {"error": "Usa POST"})
+        if partes[:1] != ["cobros"] or len(partes) > 2:
+            return _resp(404, {"error": "Ruta no encontrada"})
         sitio = servicio.autenticar(enc)
         if not sitio:
-            return 401, {"error": "Sitio o llave inválidos"}
+            return _resp(401, {"error": "Sitio o llave inválidos"})
         if metodo == "POST" and len(partes) == 1:
-            return 201, servicio.crear_cobro(sitio, json.loads(cuerpo or "{}"))
+            return _resp(201, servicio.crear_cobro(sitio, json.loads(cuerpo or "{}")))
         if metodo == "GET" and len(partes) == 2:
             c = servicio.estado_cobro(sitio, partes[1])
-            return (200, c) if c else (404, {"error": "Cobro no encontrado"})
-        return 404, {"error": "Ruta no encontrada"}
-    except (ErrorValidacion, json.JSONDecodeError) as e:
-        return 400, {"error": str(e)}
+            return _resp(200, c) if c else _resp(404, {"error": "Cobro no encontrado"})
+        return _resp(404, {"error": "Ruta no encontrada"})
+    except (pey.ErrorValidacion, json.JSONDecodeError) as e:
+        return _resp(400, {"error": str(e)})
     except pey.ErrorPey as e:
-        return 502, {"error": "pey rechazó el cobro", "tipo": e.tipo}
+        return _resp(502, {"error": "pey rechazó el cobro", "tipo": e.tipo})
+
+
+def _credenciales_secrets_manager() -> Callable[[str], dict[str, str]]:  # pragma: no cover — solo en Lambda
+    import boto3  # noqa: PLC0415
+
+    sm, cache = boto3.client("secretsmanager"), {}
+
+    def leer(arn: str) -> dict[str, str]:
+        if arn not in cache:
+            cache[arn] = json.loads(sm.get_secret_value(SecretId=arn)["SecretString"])
+        return cache[arn]
+
+    return leer
+
+
+_servicio: Servicio | None = None
+
+
+def handler(evento: dict[str, Any], _contexto: Any) -> dict[str, Any]:  # pragma: no cover — solo en Lambda
+    global _servicio
+    if _servicio is None:
+        _servicio = Servicio(TablaDynamo(os.environ["TABLA"]), _credenciales_secrets_manager())
+    return manejar(_servicio, evento)

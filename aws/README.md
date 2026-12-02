@@ -12,7 +12,6 @@ aws/
     api.py             handler de la HTTP API (payload 2.0) y handler de la alarma (EventBridge)
     tablero.py         el tablero de admisiones (antes Durable Object `Tablero`), con factura y flow_token
     almacen.py         DynamoDB (TablaDynamo) y la misma interfaz en memoria (TablaMemoria) para pruebas
-    plugin.py          backend del plugin de WordPress «Paga con CoDi»
     agente.py          puerta para agentes de IA: 402 CoDi, /agente/oferta.json, /llms.txt
     facturador.py      agente facturador (CFDI 4.0): un pago = una factura, reintentos, sustitución
     facturas.py        rutas /api/facturas* y /webhooks/facturacion
@@ -38,7 +37,7 @@ aws/
         │  https://<id>.cloudfront.net   (un solo origen: el navegador no necesita CORS)
         ▼
   CloudFront ── por omisión ───────────────► S3 privado: public/ (solo CloudFront lo lee, con OAC)
-     │  /api/* · /webhooks/* · /cobros* · /llms.txt · /agente/*
+     │  /api/* · /webhooks/* · /llms.txt · /agente/*
      │  sin caché · todo el request menos Host · CloudFront Function: Host público → x-host-publico
      │  encabezado de origen x-inscrito-origen con el valor del secreto generado «SecretoOrigen»
      ▼
@@ -46,7 +45,7 @@ aws/
      ▼
   Lambda «Api»  Python 3.12 · arm64 · inscrito.api.handler · capa «Cripto» (cryptography)
      ├─► DynamoDB: una tabla pk/sk, bajo demanda, TTL, recuperación a un punto, índice disperso «alarmas»
-     ├─► Secrets Manager: inscrito/pey (secretos de Inscrito) y paga-con-codi/* (cada colegio del plugin)
+     ├─► Secrets Manager: inscrito/pey (secretos de Inscrito)
      └─► salida a internet: api.pey.mx · ntfy · api.x.ai (solo con grokApiKey) · proveedor de timbrado (solo si
          FACTURACION_PROVEEDOR=http)
 
@@ -105,7 +104,6 @@ WhatsApp Flow cifran de verdad con una llave RSA de prueba generada al correr.
 | `qr.ts` (qrcode-generator) | `qr.py` | — | test_qr: 2 |
 | `tablero.ts` (Durable Object) | `tablero.py` + `almacen.py` | — | test_tablero: 11 · test_tablero_hito2: 4 |
 | `worker.ts` | `api.py` + `respuestas.py` | — | test_api: 13 · test_api_hito2: 9 |
-| `wordpress/aws/cobros/app.py` | `plugin.py` | (12 en Python) | test_plugin: 12 |
 | — (hito 4) | `ia/grok.py` + `ia/adopcion.py` + `ia/gasto.py` | — | test_ia_adopcion: 29 · test_ia_gasto: 7 |
 | — (hito 4) | `api.py` (origen, escuela 400) · `infra/stack.py` | — | test_endurecimientos: 5 · test_stack: 6 |
 | **Total** | | **130** | **228** |
@@ -135,7 +133,6 @@ Las mismas que `src/worker.ts`, con el mismo JSON:
 - **Nuevas (el Worker no las tenía):** `POST /api/activacion` (`{texto}` → guía para activar CoDi según el
   banco), `POST /api/activacion/resultado` (`{resultado}`) y `POST /api/activacion/respuesta` (`{texto, banco?}`
   → interpretación + siguiente mensaje + `fuente`; ver [Grok](#grok)). `/api/config` trae además `ia`.
-- **Plugin de WordPress:** `POST /cobros`, `GET /cobros/{id}`, `POST /webhooks/pey/{sitioId}`.
 
 `public/` no cambió: ninguna ruta lo obligó. La caja «lo que contesta la familia» del hito 4 no se agregó: en
 `public/` no hay pantalla de activación (nadie llama a `/api/activacion`), así que no había dónde ponerla limpia.
@@ -172,7 +169,9 @@ Las mismas que `src/worker.ts`, con el mismo JSON:
   Secrets Manager (`inscrito/pey`) leído al primer uso. Una llave vacía cuenta como no configurada.
 - **QR.** Python no trae generador de QR: `qr.py` porta el algoritmo de `qrcode-generator` (MIT) byte por byte.
 - **Un pago reportado sin monto ya no se concilia** (va a revisión). Decisión tomada en el hito 1; el TS no cambió.
-- **Plugin.** Usa el cliente de pey y la verificación de firma de Inscrito, y la tabla con `pk`/`sk`.
+- **El plugin de WordPress ya no vive aquí** (Reglas §15.4 y §15.8: si gana el bounty se cede a pey). Su backend
+  está en [`wordpress/aws/`](../wordpress/README.md), con su propio cliente de pey, su tabla y su stack
+  `PagaConCodi`. `tests/test_separable.py` falla si algo de `aws/` importa código de `wordpress/`.
 
 ## Desplegar
 
@@ -258,8 +257,7 @@ se borran a mano; el bucket de la página se vacía y se borra con el stack.
 Todo es de pago por uso; ningún recurso cobra por hora (no hay NAT, VPC, instancias, WAF ni IP fijas). Con
 precios públicos de us-east-1 (estimado, verificar en la calculadora de AWS antes de desplegar):
 
-- **Secrets Manager:** US$0.40 al mes por secreto (`inscrito/pey` y el de origen de CloudFront; más uno por
-  colegio del plugin). Es lo único que cobra aunque no haya tráfico, y es mensual, no por hora.
+- **Secrets Manager:** US$0.40 al mes por secreto (`inscrito/pey` y el de origen de CloudFront). Es lo único que cobra aunque no haya tráfico, y es mensual, no por hora.
 - **Alarma cada minuto:** 43,200 ejecuciones de la Lambda «Alarma» al mes, más una consulta al índice
   `alarmas` y sus líneas de bitácora. Del orden de centavos de dólar al mes (o cero dentro de la capa gratuita
   de Lambda). La regla de EventBridge no tiene costo fijo.

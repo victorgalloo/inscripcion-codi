@@ -5,14 +5,14 @@ Lambda y API Gateway en Python + DynamoDB). Todo es de pago por uso: nada cobra 
         │  https://<id>.cloudfront.net  (un solo origen: sin CORS)
         ▼
   CloudFront ──── por omisión ────► S3 privado (public/, solo CloudFront lo lee: OAC)
-        │  /api/* · /webhooks/* · /cobros* · /llms.txt · /agente/*   (sin caché; Function: x-host-publico;
-        │                                                            encabezado de origen x-inscrito-origen)
+        │  /api/* · /webhooks/* · /llms.txt · /agente/*   (sin caché; Function: x-host-publico;
+        │                                                 encabezado de origen x-inscrito-origen)
         ▼
   HTTP API ─► Lambda «Api» (Python 3.12, arm64, inscrito.api.handler, capa «Cripto») ─► api.pey.mx · ntfy · api.x.ai
                        │
                        ├─► DynamoDB (una tabla pk/sk, TTL, recuperación a un punto, índice disperso «alarmas»)
                        ├─► DynamoDB: item ia#gasto/grok (contador de gasto de Grok, solo GetItem + UpdateItem)
-                       └─► Secrets Manager: inscrito/pey (llaves de Inscrito) y paga-con-codi/* (de cada colegio)
+                       └─► Secrets Manager: inscrito/pey (llaves de Inscrito)
 
   EventBridge (cada minuto) ─► Lambda «Alarma» (inscrito.api.alarma): lo que hacía la alarma del Durable
   Object (cobros vencidos sin webhook, pasos del agente de cobranza y la factura de lo que encuentre pagado).
@@ -54,7 +54,7 @@ CAPA_CRIPTO = RAIZ / "capas" / "cripto"
 FUERA_DEL_PAQUETE = ["infra", "infra/**", "tests", "tests/**", "capas", "capas/**", "cdk.out", "cdk.out/**",
                      "*.md", "*.sh", "*.json", ".gitignore", "**/__pycache__", "**/__pycache__/**", "**/*.pyc"]
 # Lo que CloudFront manda a la HTTP API (lo demás sale de S3). /agente/* es la oferta para agentes.
-RUTAS_API = ("/api/*", "/webhooks/*", "/cobros*", "/llms.txt", "/agente/*")
+RUTAS_API = ("/api/*", "/webhooks/*", "/llms.txt", "/agente/*")
 # Encabezado de origen que CloudFront agrega con un valor secreto: la Lambda solo cree x-host-publico si lo trae.
 # CloudFront reemplaza el que mande el visitante con ese mismo nombre.
 ENCABEZADO_ORIGEN = "x-inscrito-origen"
@@ -191,11 +191,6 @@ class InscritoStack(Stack):
         for fn in (api_fn, alarma_fn):
             fn.add_to_role_policy(iam.PolicyStatement(actions=["secretsmanager:GetSecretValue"],
                                                       resources=[secreto.secret_arn]))
-        # Plugin de WordPress: cada colegio tiene su secreto paga-con-codi/<sitio>.
-        api_fn.add_to_role_policy(iam.PolicyStatement(
-            actions=["secretsmanager:GetSecretValue"],
-            resources=[f"arn:aws:secretsmanager:{self.region}:{self.account}:secret:paga-con-codi/*"],
-        ))
 
         events.Rule(self, "CadaMinuto", schedule=events.Schedule.rate(Duration.minutes(1)),
                     description="Alarma de Inscrito: cobros vencidos sin webhook y agente de cobranza",
@@ -206,7 +201,7 @@ class InscritoStack(Stack):
         # Cualquier método llega a la Lambda: así un GET a un webhook responde 405 «Usa POST», como el Worker
         # (con rutas por método, API Gateway contestaría 404 antes de llegar a la Lambda).
         for ruta in ("/api/{proxy+}", "/webhooks/codi", "/webhooks/facturacion", "/webhooks/whatsapp-flow",
-                     "/llms.txt", "/agente/oferta.json", "/cobros", "/cobros/{id}", "/webhooks/pey/{sitioId}"):
+                     "/llms.txt", "/agente/oferta.json"):
             api.add_routes(path=ruta, methods=[apigw.HttpMethod.ANY], integration=integracion)
         # Tope de peticiones por segundo para todo el API (la demo es pública).
         etapa = api.default_stage.node.default_child

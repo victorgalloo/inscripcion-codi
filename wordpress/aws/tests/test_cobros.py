@@ -1,19 +1,19 @@
-"""Pruebas del plugin «Paga con CoDi» (sin red ni AWS: pey y DynamoDB falsos). Son las 12 que vivían en
-`wordpress/aws/tests/test_cobros.py`; ahora el plugin lo sirve la Lambda de Inscrito (api.py), con el mismo
-cliente de pey (pagos/pey.py) y la tabla en memoria de almacen.py.
+"""Pruebas del backend del plugin «Paga con CoDi» (sin red ni AWS: pey y DynamoDB falsos).
 
-Correr:  cd aws && python3 -m unittest discover -s tests -v
+Correr:  wordpress/aws/check.sh   (o: cd wordpress/aws && python3 -m unittest discover -s tests -v)
 """
 
 import base64
 import json
+import os
+import sys
 import unittest
 
-from _base import sys  # noqa: F401 — agrega aws/ al path
-from inscrito import api, plugin
-from inscrito.almacen import TablaMemoria
-from inscrito.pagos import pey
-from inscrito.webhooks import firmar_webhook
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+from cobros import app, pey  # noqa: E402
+from cobros.firma import firmar  # noqa: E402
+from cobros.tabla import TablaMemoria  # noqa: E402
 
 SECRETO_WH = "whsec_" + base64.b64encode(b"secreto-webhook-de-prueba-32bytes").decode()
 SECRETO_AVISO = "whsec_" + base64.b64encode(b"secreto-aviso-al-sitio-32-bytes!").decode()
@@ -22,8 +22,7 @@ AHORA = 1_765_000_000
 
 
 def manejar(servicio, evento):
-    """La misma Lambda que atiende Inscrito, con solo el plugin conectado."""
-    return api.App(servicio.tabla, {"PAGOS_PROVEEDOR": "mock"}, servicio).manejar(evento)
+    return app.manejar(servicio, evento)
 
 
 class PeyFalso:
@@ -49,14 +48,14 @@ class PeyFalso:
 
 def armar():
     tabla, falso, avisos = TablaMemoria(), PeyFalso(), []
-    tabla.poner({"pk": "sitio#colegio-demo", "llaveSha256": plugin.sha256(LLAVE_SITIO), "secretoArn": "arn:demo",
+    tabla.poner({"pk": "sitio#colegio-demo", "llaveSha256": app.sha256(LLAVE_SITIO), "secretoArn": "arn:demo",
                  "avisoUrl": "https://colegio.example/wp-json/paga-con-codi/v1/aviso"})
     cred = {"arn:demo": {"peyApiKey": "sk_prueba", "peyWebhookSecret": SECRETO_WH, "avisoSecreto": SECRETO_AVISO,
                          "bankAccountId": "01CUENTA"}}
     reloj = {"t": AHORA}
-    servicio = plugin.Servicio(
+    servicio = app.Servicio(
         tabla, lambda arn: cred[arn],
-        cliente=lambda c: pey.PagosCoDiPey(c["peyApiKey"], c.get("bankAccountId"), transporte=falso),
+        cliente=lambda c: pey.ClientePey(c["peyApiKey"], c.get("bankAccountId"), transporte=falso),
         avisar=lambda url, s, c: avisos.append((url, s, c)), ahora=lambda: reloj["t"],
     )
     return servicio, tabla, falso, avisos, reloj
@@ -70,7 +69,7 @@ def evento_http(metodo, ruta, cuerpo=None, enc=None):
 
 def webhook(cuerpo, id_="msg_1", ts=AHORA, secreto=SECRETO_WH):
     texto = json.dumps(cuerpo)
-    enc = {"webhook-id": id_, "webhook-timestamp": str(ts), "webhook-signature": firmar_webhook(secreto, id_, ts, texto)}
+    enc = {"webhook-id": id_, "webhook-timestamp": str(ts), "webhook-signature": firmar(secreto, id_, ts, texto)}
     return {"rawPath": "/webhooks/pey/colegio-demo", "requestContext": {"http": {"method": "POST"}},
             "headers": enc, "body": texto}
 
@@ -168,13 +167,13 @@ class PruebasCobros(unittest.TestCase):
     def test_un_sitio_no_ve_cobros_de_otro(self):
         s, tabla, _, _, _ = armar()
         c = json.loads(manejar(s, evento_http("POST", "/cobros", PEDIDO))["body"])
-        tabla.poner({"pk": "sitio#otro", "llaveSha256": plugin.sha256("x"), "secretoArn": "arn:demo"})
+        tabla.poner({"pk": "sitio#otro", "llaveSha256": app.sha256("x"), "secretoArn": "arn:demo"})
         r = manejar(s, evento_http("GET", f"/cobros/{c['id']}", enc={"x-sitio": "otro", "authorization": "Bearer x"}))
         self.assertEqual(r["statusCode"], 404)
 
     def test_error_de_pey_da_502_sin_filtrar_la_llave(self):
         s, _, _, _, _ = armar()
-        s.cliente = lambda c: pey.PagosCoDiPey(c["peyApiKey"], transporte=lambda *a: (
+        s.cliente = lambda c: pey.ClientePey(c["peyApiKey"], transporte=lambda *a: (
             422, b'{"error":{"type":"VALIDATION","message":"phoneNumber"}}'))
         r = manejar(s, evento_http("POST", "/cobros", PEDIDO))
         self.assertEqual(r["statusCode"], 502)

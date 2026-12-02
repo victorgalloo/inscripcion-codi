@@ -52,7 +52,7 @@ class PruebasStack(unittest.TestCase):
         (dist,) = self.de_tipo("AWS::CloudFront::Distribution").values()
         cfg = dist["DistributionConfig"]
         self.assertEqual([b["PathPattern"] for b in cfg["CacheBehaviors"]],
-                         ["/api/*", "/webhooks/*", "/cobros*", "/llms.txt", "/agente/*"])
+                         ["/api/*", "/webhooks/*", "/llms.txt", "/agente/*"])
         origenes = {o["Id"]: o for o in cfg["Origins"]}
         api = [o for o in origenes.values() if "CustomOriginConfig" in o]
         s3 = [o for o in origenes.values() if "S3OriginConfig" in o]
@@ -65,6 +65,11 @@ class PruebasStack(unittest.TestCase):
         self.assertEqual(h["HeaderName"], "x-inscrito-origen")
         # El valor es una referencia dinámica al secreto generado: nunca un literal en la plantilla.
         self.assertIn("{{resolve:secretsmanager:", json.dumps(h["HeaderValue"]))
+
+    def test_sin_rutas_ni_secretos_del_plugin_de_wordpress(self):
+        rutas = sorted(r["RouteKey"] for r in self.de_tipo("AWS::ApiGatewayV2::Route").values())
+        self.assertFalse([r for r in rutas if "/cobros" in r or "/webhooks/pey" in r], rutas)
+        self.assertNotIn("paga-con-codi", json.dumps(self.recursos))
 
     def test_bucket_privado(self):
         (b,) = self.de_tipo("AWS::S3::Bucket").values()
