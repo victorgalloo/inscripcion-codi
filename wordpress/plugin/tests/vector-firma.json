@@ -1,0 +1,8 @@
+{
+  "_nota": "Vector ficticio compartido: firma.py (Python) y el plugin PHP deben dar la misma firma.",
+  "secreto": "whsec_c2VjcmV0by1hdmlzby1hbC1zaXRpby0zMi1ieXRlcyE=",
+  "webhookId": "aviso_0123456789abcdef0123",
+  "timestamp": 1765000100,
+  "cuerpo": "{\"type\": \"cobro.pagado\", \"cobro\": {\"id\": \"0123456789abcdef0123\", \"pedido\": \"wc-1042\", \"medio\": \"push\", \"monto\": 4850, \"concepto\": \"Inscripción 2027\", \"referencia\": \"1042\", \"estado\": \"PAGADO\", \"expiraEn\": 1765001800, \"celular\": \"•• •••• ••78\", \"pagadoEn\": 1765000060, \"claveRastreo\": \"RASTREO-FICTICIO\"}}",
+  "firma": "v1,yvwTAFLMoZXUl0NryxXYzb0ou7TfRJZ7WJ1fd9tR41Y="
+}

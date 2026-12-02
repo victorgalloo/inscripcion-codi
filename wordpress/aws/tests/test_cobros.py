@@ -10,6 +10,8 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "infra"))
+VECTOR = os.path.join(os.path.dirname(__file__), "..", "..", "plugin", "tests", "vector-firma.json")
 
 from cobros import app, pey  # noqa: E402
 from cobros.firma import firmar  # noqa: E402
@@ -31,6 +33,7 @@ class PeyFalso:
     def __init__(self):
         self.llamadas = []
         self.tx_status = "PENDING"
+        self.monto = 4700
 
     def __call__(self, metodo, url, enc, cuerpo):
         self.llamadas.append((metodo, url, enc, json.loads(cuerpo) if cuerpo else None))
@@ -41,7 +44,7 @@ class PeyFalso:
         if "/transaction/codi/qr/" in url:
             return 200, json.dumps({"items": [{"id": "TXQ", "status": self.tx_status, "amount": 4700}]}).encode()
         if "/transaction/" in url:
-            return 200, json.dumps({"id": "TX123", "status": self.tx_status, "amount": 4700,
+            return 200, json.dumps({"id": "TX123", "status": self.tx_status, "amount": self.monto,
                                     "datePaid": AHORA + 60, "metadata": {"trackingKey": "RASTREO1"}}).encode()
         return 404, b'{"error":{"type":"NOT_FOUND","message":"no"}}'
 
@@ -178,6 +181,68 @@ class PruebasCobros(unittest.TestCase):
         r = manejar(s, evento_http("POST", "/cobros", PEDIDO))
         self.assertEqual(r["statusCode"], 502)
         self.assertNotIn("sk_prueba", r["body"])
+
+    def test_vencido_pagado_en_pey_sin_monto_o_con_otro_monto_queda_para_revisar(self):
+        for monto in (None, 47):
+            s, tabla, falso, _, reloj = armar()
+            c = json.loads(manejar(s, evento_http("POST", "/cobros", PEDIDO))["body"])
+            falso.tx_status, reloj["t"] = "PAID", AHORA + 1801
+            falso.monto = monto
+            estado = json.loads(manejar(s, evento_http("GET", f"/cobros/{c['id']}"))["body"])
+            self.assertEqual(estado["estado"], "REVISAR", monto)
+            self.assertEqual(tabla.obtener(f"cobro#{c['id']}")["estado"], "REVISAR")
+
+    def test_aviso_de_pey_sin_cobro_no_queda_visto_y_el_reintento_concilia(self):
+        s, tabla, _, avisos, _ = armar()
+        pago = {"type": "codi.pn.payment_received", "amount": 4700, "transactionId": "TX123"}
+        r = json.loads(manejar(s, webhook(pago))["body"])
+        self.assertEqual(r.get("ignorado"), "Cobro desconocido")
+        self.assertIsNone(tabla.obtener("evento#msg_1"))
+        c = json.loads(manejar(s, evento_http("POST", "/cobros", PEDIDO))["body"])  # el cobro ya guardado
+        self.assertEqual(json.loads(manejar(s, webhook(pago))["body"]), {"ok": True})
+        self.assertEqual(tabla.obtener(f"cobro#{c['id']}")["estado"], "PAGADO")
+        self.assertEqual(len(avisos), 1)
+
+    def test_montos_iguales_en_centavos_y_sin_monto_nunca(self):
+        self.assertTrue(app.montos_iguales(4850, 4850.0))
+        self.assertTrue(app.montos_iguales(0.1 + 0.2, 0.3))
+        self.assertFalse(app.montos_iguales(4850, 4850.01))
+        for malo in (None, "4850", True, float("nan")):
+            self.assertFalse(app.montos_iguales(malo, 4850), malo)
+
+    def test_aviso_al_sitio_da_la_misma_firma_que_verifica_el_plugin_php(self):
+        with open(VECTOR, encoding="utf-8") as f:
+            v = json.load(f)
+        self.assertEqual(firmar(v["secreto"], v["webhookId"], v["timestamp"], v["cuerpo"]), v["firma"])
+        self.assertEqual(json.loads(v["cuerpo"])["type"], "cobro.pagado")
+
+
+class PruebasAltaSitio(unittest.TestCase):
+    def test_alta_genera_llaves_y_guarda_solo_el_sha256(self):
+        import alta_sitio  # noqa: PLC0415 — vive en infra/
+
+        a = alta_sitio.armar_alta("colegio-demo", "https://colegio.example/wp-json/paga-con-codi/v1/aviso",
+                                  azar=lambda n: b"\x01" * n)
+        self.assertEqual(a["nombreSecreto"], "paga-con-codi/colegio-demo")
+        self.assertEqual(a["item"]["llaveSha256"], app.sha256(a["llaveSitio"]))
+        self.assertNotIn(a["llaveSitio"], json.dumps(a["item"]))
+        self.assertEqual(a["secreto"]["avisoSecreto"], a["secretoAviso"])
+        self.assertTrue(a["secretoAviso"].startswith("whsec_"))
+        self.assertEqual(set(a["secreto"]), {"peyApiKey", "peyWebhookSecret", "bankAccountId", "avisoSecreto"})
+        self.assertEqual(a["webhookPey"], "/webhooks/pey/colegio-demo")
+        # El servicio acepta la llave generada.
+        s, tabla, _, _, _ = armar()
+        tabla.poner({**a["item"], "secretoArn": "arn:demo"})
+        enc = {"x-sitio": "colegio-demo", "authorization": f"Bearer {a['llaveSitio']}"}
+        self.assertEqual(manejar(s, evento_http("POST", "/cobros", PEDIDO, enc))["statusCode"], 201)
+
+    def test_alta_rechaza_sitio_o_url_invalidos(self):
+        import alta_sitio  # noqa: PLC0415
+
+        for sitio, url in (("Colegio Demo", "https://c.example/a"), ("ok-sitio", "http://c.example/a"),
+                           ("ok-sitio", "https://usuario:clave@c.example/a"), ("-x", "https://c.example/a")):
+            with self.assertRaises(ValueError, msg=(sitio, url)):
+                alta_sitio.armar_alta(sitio, url)
 
 
 if __name__ == "__main__":

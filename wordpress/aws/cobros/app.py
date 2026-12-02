@@ -21,6 +21,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import os
 import secrets
 import time
@@ -103,7 +104,11 @@ class Servicio:
         if cobro["estado"] == "PENDIENTE" and self.ahora() >= cobro["expiraEn"]:
             cli = self.cliente(self.credenciales(sitio["secretoArn"]))
             e = cli.estado_cobro(cobro["medio"], cobro["peyId"])
-            if e["estado"] == "PAGADO":
+            if e["estado"] == "PAGADO" and not montos_iguales(e.get("montoMXN"), cobro["monto"]):
+                # Un pago que pey reporta sin monto, o con otro monto, no se concilia: queda para revisar.
+                self.tabla.actualizar(cobro["pk"], {"estado": "REVISAR", "montoRecibido": e.get("montoMXN")})
+                cobro = {**cobro, "estado": "REVISAR"}
+            elif e["estado"] == "PAGADO":
                 cobro = self._marcar_pagado(cobro, e.get("transaccionId"), e.get("pagadoEn"), e.get("claveRastreo"))
             else:
                 self.tabla.actualizar(cobro["pk"], {"estado": "VENCIDO"})
@@ -119,7 +124,7 @@ class Servicio:
         v = firma.verificar(cred["peyWebhookSecret"], encabezados, cuerpo, self.ahora())
         if not v["ok"]:
             return 401, {"error": v["motivo"]}
-        if not self.tabla.poner({"pk": f"evento#{v['id']}", "ttl": self.ahora() + RETENCION_EVENTOS}, solo_si_nuevo=True):
+        if self.tabla.obtener(f"evento#{v['id']}"):
             return 200, {"ok": True, "repetido": True}
         try:
             pago = pey.interpretar_evento(json.loads(cuerpo))
@@ -130,8 +135,12 @@ class Servicio:
         enlace = self.tabla.obtener(f"pey#{pey_id}")
         cobro = enlace and self.tabla.obtener(f"cobro#{enlace['cobroId']}")
         if not cobro or cobro["sitioId"] != sitio_id:
+            # No se marca visto: si pey lo vuelve a mandar con el cobro ya guardado, se concilia.
             return 200, {"ok": True, "ignorado": "Cobro desconocido"}
-        if abs(float(pago["montoMXN"]) - float(cobro["monto"])) > 0.005:
+        # Visto solo cuando ya se sabe a qué cobro va; la escritura condicional frena dos entregas a la vez.
+        if not self.tabla.poner({"pk": f"evento#{v['id']}", "ttl": self.ahora() + RETENCION_EVENTOS}, solo_si_nuevo=True):
+            return 200, {"ok": True, "repetido": True}
+        if not montos_iguales(pago["montoMXN"], cobro["monto"]):
             self.tabla.actualizar(cobro["pk"], {"estado": "REVISAR", "montoRecibido": pago["montoMXN"]})
             return 200, {"ok": True, "revisar": "El monto pagado no coincide"}
         if cobro["estado"] != "PAGADO":
@@ -145,6 +154,13 @@ class Servicio:
                                     "claveRastreo": rastreo}.items() if v is not None}
         self.tabla.actualizar(cobro["pk"], campos)
         return {**cobro, **campos}
+
+
+def montos_iguales(a: Any, b: Any) -> bool:
+    """Mismo monto en centavos. Sin monto (o no numérico) nunca es igual: no se concilia."""
+    if not all(isinstance(m, (int, float)) and not isinstance(m, bool) and math.isfinite(m) for m in (a, b)):
+        return False
+    return round(a * 100) == round(b * 100)
 
 
 def _referencia(pedido: str) -> str:
