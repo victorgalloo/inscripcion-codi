@@ -4,7 +4,7 @@ Lambda y API Gateway en Python + DynamoDB). Todo es de pago por uso: nada cobra 
   navegador / pey / Meta / agentes de IA
         │  https://<id>.cloudfront.net  (un solo origen: sin CORS)
         ▼
-  CloudFront ──── por omisión ────► S3 privado (public/, solo CloudFront lo lee: OAC; Function: /privacidad → .html)
+  CloudFront ──── por omisión ────► S3 privado (public/, solo CloudFront lo lee: OAC; Function: /privacidad y /equipo → .html)
         │  /api/* · /webhooks/* · /llms.txt · /agente/*   (sin caché; Function: x-host-publico;
         │                                                 encabezado de origen x-inscrito-origen)
         ▼
@@ -20,12 +20,14 @@ Lambda y API Gateway en Python + DynamoDB). Todo es de pago por uso: nada cobra 
 Contexto (cdk.json o `-c`): `proveedor=pey` para la API real de pey (por omisión `mock`), con `montoPrueba=0.01` y
 `beneficiario="…"` obligatorios (validar_modo_real); `ntfyTema` / `ntfyBase` para los avisos; `facturacion=http` y
 `facturacionUrl=…` para un proveedor de timbrado (por omisión el simulado); `grokModelo`, `grokUsdMEntrada`,
-`grokUsdMSalida` y `grokTopeUsd` para Grok (modelo, USD por millón de tokens y tope de gasto). Ningún secreto va en
+`grokUsdMSalida` y `grokTopeUsd` para Grok (modelo, USD por millón de tokens y tope de gasto); `dominios` (lista en
+cdk.json) para los nombres propios que entran por el Worker de cloudflare/dominio/. Ningún secreto va en
 el código: el secreto `inscrito/pey` se crea con `webhookSecret` aleatorio y lo demás (incluida `grokApiKey`) se
 carga a mano (ver aws/README.md). El secreto de origen de CloudFront (`SecretoOrigen`) se genera en el stack.
 """
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -63,15 +65,49 @@ ENCABEZADO_ORIGEN = "x-inscrito-origen"
 CONTEXTO_GROK = (("grokModelo", "GROK_MODELO"), ("grokUsdMEntrada", "GROK_USD_M_ENTRADA"),
                  ("grokUsdMSalida", "GROK_USD_M_SALIDA"), ("grokTopeUsd", "GROK_TOPE_USD"))
 # El Host que llega a API Gateway es el suyo: la función deja el público en x-host-publico para armar ligas.
+# Los nombres propios (hackathoncodi…, ver cloudflare/dominio/) llegan por un Worker que pasa la petición a
+# CloudFront con x-forwarded-host: se usa ese nombre SOLO si está en la lista cerrada (contexto `dominios`, escrito en
+# cdk.json); sin él o con otro valor, el Host de CloudFront como siempre. Mayúsculas no cuentan y el puerto se quita
+# (las ligas públicas van al 443).
 FUNCION_HOST = """function handler(event) {
   var r = event.request;
-  r.headers['x-host-publico'] = { value: r.headers.host.value };
+  var dominios = %s;
+  var host = r.headers.host.value;
+  var f = r.headers['x-forwarded-host'];
+  if (f && f.value) {
+    var v = f.value.split(',')[0].trim().toLowerCase().split(':')[0];
+    if (dominios.indexOf(v) >= 0) host = v;
+  }
+  r.headers['x-host-publico'] = { value: host };
   return r;
 }"""
+DOMINIO_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+
+
+def dominios_de_contexto(valor: object) -> list[str]:
+    """El contexto `dominios`: lista (cdk.json) o texto separado por comas (`-c`). Un nombre inválido rompe el synth."""
+    if valor is None or valor == "":
+        return []
+    crudos = valor.split(",") if isinstance(valor, str) else list(valor) if isinstance(valor, (list, tuple)) else None
+    if crudos is None:
+        raise ValueError("dominios debe ser una lista de nombres")
+    dominios = []
+    for d in crudos:
+        d = str(d).strip().lower()
+        if not DOMINIO_RE.match(d):
+            raise ValueError(f"dominio inválido en el contexto dominios: {d!r}")
+        if d not in dominios:
+            dominios.append(d)
+    return dominios
+
+
+def funcion_host(dominios: list[str]) -> str:
+    return FUNCION_HOST % json.dumps(dominios)
+
 
 # Páginas de public/ con ruta sin «.html» (como las sirve Cloudflare): S3 no las resuelve solo, así que una
-# CloudFront Function en la ruta por omisión cambia «/privacidad» por «/privacidad.html».
-PAGINAS = ("/privacidad",)
+# CloudFront Function en la ruta por omisión cambia «/privacidad» por «/privacidad.html» (y «/equipo», igual).
+PAGINAS = ("/privacidad", "/equipo")
 FUNCION_PAGINAS = """function handler(event) {
   var r = event.request;
   var paginas = %s;
@@ -252,7 +288,7 @@ class InscritoStack(Stack):
         )
         host = cloudfront.Function(
             self, "HostPublico",
-            code=cloudfront.FunctionCode.from_inline(FUNCION_HOST),
+            code=cloudfront.FunctionCode.from_inline(funcion_host(dominios_de_contexto(self.node.try_get_context("dominios")))),
             runtime=cloudfront.FunctionRuntime.JS_2_0,
             comment="Copia el Host público a x-host-publico para la Lambda de Inscrito",
         )
@@ -260,7 +296,7 @@ class InscritoStack(Stack):
             self, "PaginasSinHtml",
             code=cloudfront.FunctionCode.from_inline(FUNCION_PAGINAS),
             runtime=cloudfront.FunctionRuntime.JS_2_0,
-            comment="Sirve /privacidad desde privacidad.html (S3 no agrega la extensión)",
+            comment="Sirve /privacidad y /equipo desde su .html (S3 no agrega la extensión)",
         )
         origen_api = origins.HttpOrigin(
             Fn.select(2, Fn.split("/", api.api_endpoint)),  # <id>.execute-api.<región>.amazonaws.com

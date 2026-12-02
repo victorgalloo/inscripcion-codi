@@ -8,6 +8,10 @@
     "grokModelo": "grok-4.3",
     "grokUsdMEntrada": "1.25",
     "grokUsdMSalida": "2.50",
-    "grokTopeUsd": "25"
+    "grokTopeUsd": "25",
+    "dominios": [
+      "hackathoncodi.superleads.mx",
+      "hackathoncodibackend.superleads.mx"
+    ]
   }
 }
