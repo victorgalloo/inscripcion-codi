@@ -21,6 +21,7 @@
       <button role="tab" id="tab-colegiaturas" aria-selected="false">Colegiaturas</button>
     </div>
     <nav>
+      <a id="ir-equipo" href="/equipo" style="align-self:center" onpointerdown="this.href='/equipo?escuela='+encodeURIComponent(sessionStorage.getItem('escuela')||'')" onclick="this.href='/equipo?escuela='+encodeURIComponent(sessionStorage.getItem('escuela')||'')">Ver al equipo de agentes</a>
       <button id="btn-ntfy" class="ghost" aria-expanded="false">📲 Recibe el aviso en tu celular</button>
       <button id="btn-reiniciar" class="ghost">Reiniciar</button>
     </nav>

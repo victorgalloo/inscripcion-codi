@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Inscrito · Equipo</title>
+  <meta name="description" content="El equipo de agentes de Inscrito trabajando con las familias de un colegio ficticio: quién hace qué, quién espera a la familia y quién necesita a una persona. Demo con datos ficticios." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✓</text></svg>" />
+  <style>
+    :root {
+      --lienzo: #fafafa;
+      --tinta: #171717;
+      --cuerpo: #4d4d4d;
+      --linea: #ebebeb;
+      --verde: #297a3a;
+      --blanco: #fff;
+      --r: 6px;
+      --sans: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; }
+    body {
+      font: 16px/1.5 var(--sans);
+      background: var(--lienzo);
+      color: var(--cuerpo);
+      overflow-wrap: break-word;
+    }
+    h1, h2, h3, strong { color: var(--tinta); }
+    h1, h2, h3, p, ul, ol { margin: 0; }
+    a { color: var(--tinta); text-underline-offset: 3px; }
+    button {
+      font: inherit; color: var(--tinta); background: var(--blanco);
+      border: 1px solid var(--linea); border-radius: var(--r);
+      min-height: 44px; padding: 8px 14px; cursor: pointer; text-align: left;
+    }
+    button:hover { border-color: var(--tinta); }
+    button:focus-visible, a:focus-visible { outline: 2px solid var(--tinta); outline-offset: 2px; }
+    button:disabled { color: var(--cuerpo); cursor: default; border-style: dashed; }
+    .mono { font-family: var(--mono); }
+    .rotulo { font: 500 13px/1.4 var(--mono); letter-spacing: .02em; color: var(--cuerpo); text-transform: uppercase; }
+
+    /* ── Armazón: barra izquierda · centro · actividad ── */
+    .armazon {
+      display: grid; min-height: 100vh;
+      grid-template-columns: 240px minmax(0, 1fr) 320px;
+      grid-template-areas: "barra centro actividad" "pie pie pie";
+      grid-template-rows: 1fr auto;
+    }
+    .barra { grid-area: barra; border-right: 1px solid var(--linea); padding: 24px 16px; display: flex; flex-direction: column; gap: 20px; }
+    .centro { grid-area: centro; padding: 24px; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+    .actividad { grid-area: actividad; border-left: 1px solid var(--linea); padding: 24px 16px; min-width: 0; }
+    footer { grid-area: pie; border-top: 1px solid var(--linea); padding: 16px 24px; font-size: 16px; }
+
+    .marca strong { display: block; font-size: 18px; }
+    .marca span { display: block; }
+    .lista-agentes { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+    .lista-agentes button { width: 100%; display: flex; flex-direction: column; gap: 2px; }
+    .lista-agentes button[aria-current="true"] { border-color: var(--tinta); font-weight: 600; }
+    .lista-agentes .rotulo { text-transform: none; }
+
+    /* ── Arriba: la cifra grande y el embudo ── */
+    .cifra { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+    .cifra .grande { font: 600 48px/1.1 var(--mono); color: var(--tinta); }
+    .cifra .grande.verde { color: var(--verde); }
+    .cifra h1 { font-size: 18px; }
+    .embudo { font: 15px/1.6 var(--mono); color: var(--cuerpo); }
+    .embudo b { color: var(--tinta); font-weight: 600; }
+
+    /* ── Pestañas y botones de la demostración ── */
+    .pestanas { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--linea); padding-bottom: 12px; }
+    .pestanas button[aria-selected="true"] { border-color: var(--tinta); font-weight: 600; }
+    .demo { display: flex; flex-direction: column; gap: 8px; }
+    .demo .botones { display: flex; flex-wrap: wrap; gap: 8px; }
+    .demo .estado { min-height: 24px; }
+
+    /* ── Columnas (agentes y familias) ── */
+    .columnas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+    .columna { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .columna > header { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--linea); padding-bottom: 6px; }
+    .columna > header h3 { font-size: 16px; }
+    .columna .regla { font-size: 16px; color: var(--cuerpo); border-top: 1px solid var(--linea); padding-top: 6px; }
+    .vacia { font-size: 16px; color: var(--cuerpo); padding: 8px 0; }
+    .tarjeta {
+      background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--r);
+      padding: 12px; display: flex; flex-direction: column; gap: 6px; width: 100%;
+    }
+    button.tarjeta { cursor: pointer; }
+    .tarjeta h4 { margin: 0; font-size: 16px; color: var(--tinta); }
+    .tarjeta p { font-size: 16px; }
+    .tarjeta .ahora { color: var(--tinta); }
+    /* Atorado: línea punteada de tinta. Necesita a una persona: línea sólida de tinta y título en negritas. */
+    .tarjeta.atorado { border: 1px dashed var(--tinta); }
+    .tarjeta.persona { border: 1px solid var(--tinta); }
+    .tarjeta.persona h4 { font-weight: 800; }
+    .tarjeta .marca-hecho { color: var(--verde); font-weight: 600; }
+    .no-quieren { font-size: 16px; }
+
+    /* ── Ficha del agente ── */
+    .ficha { display: flex; flex-direction: column; gap: 16px; }
+    .ficha h2 { font-size: 24px; }
+    .ficha section { display: flex; flex-direction: column; gap: 8px; }
+    .ficha ul { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+
+    /* ── Lo que acaba de pasar ── */
+    .actividad h2 { font-size: 18px; margin-bottom: 12px; }
+    .hechos { list-style: none; padding: 0; display: flex; flex-direction: column; }
+    .hechos li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; padding: 10px 0; border-top: 1px solid var(--linea); }
+    .hechos li:first-child { border-top: 0; }
+    .hechos .hora { font: 13px/1.6 var(--mono); color: var(--cuerpo); white-space: nowrap; }
+    .hechos .quien { font: 500 13px/1.6 var(--mono); color: var(--tinta); }
+    .hechos .texto { grid-column: 1 / -1; color: var(--tinta); }
+    .hechos .mal .texto { font-weight: 600; }
+
+    @media (max-width: 1180px) {
+      .armazon { grid-template-columns: 220px minmax(0, 1fr); grid-template-areas: "barra centro" "barra actividad" "pie pie"; grid-template-rows: auto 1fr auto; }
+      .actividad { border-left: 0; border-top: 1px solid var(--linea); padding: 24px; }
+      .columnas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 720px) {
+      .armazon { display: flex; flex-direction: column; }
+      .barra { border-right: 0; border-bottom: 1px solid var(--linea); padding: 16px; gap: 12px; }
+      .lista-agentes { flex-direction: row; flex-wrap: wrap; }
+      .lista-agentes li { flex: 1 1 140px; }
+      .lista-agentes .rotulo { display: none; }
+      .centro { padding: 16px; }
+      .actividad { padding: 16px; }
+      .columnas { grid-template-columns: minmax(0, 1fr); }
+      .cifra .grande { font-size: 40px; }
+      .demo .botones button { flex: 1 1 100%; }
+      footer { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="armazon">
+    <aside class="barra" aria-label="El equipo">
+      <div class="marca">
+        <strong>Inscrito · Equipo</strong>
+        <span id="colegio">sin dato</span>
+      </div>
+      <nav aria-label="Agentes">
+        <p class="rotulo">Agentes</p>
+        <ul id="lista-agentes" class="lista-agentes"></ul>
+      </nav>
+      <a id="volver" href="/">← Volver a la demo</a>
+    </aside>
+
+    <main class="centro">
+      <section aria-labelledby="titulo-cifra">
+        <div class="cifra">
+          <span id="cifra" class="grande">sin dato</span>
+          <h1 id="titulo-cifra">familias registradas en CoDi</h1>
+        </div>
+        <p id="embudo" class="embudo"></p>
+      </section>
+
+      <div class="pestanas" role="tablist" aria-label="Vista">
+        <button role="tab" id="tab-agentes" aria-selected="true" aria-controls="vista-agentes">Agentes</button>
+        <button role="tab" id="tab-familias" aria-selected="false" aria-controls="vista-familias">Familias</button>
+        <button role="tab" id="tab-ficha" aria-selected="false" aria-controls="vista-ficha" hidden></button>
+      </div>
+
+      <section class="demo" aria-label="Demostración">
+        <p class="rotulo">Mueve la demostración</p>
+        <div class="botones">
+          <button id="btn-contesta" type="button">Una familia contesta</button>
+          <button id="btn-atora" type="button">Una familia se atora</button>
+          <button id="btn-dia" type="button">Llega el día de la colegiatura</button>
+          <button id="btn-pago" type="button">Llega un pago</button>
+        </div>
+        <p id="demo-estado" class="estado" role="status" aria-live="polite"></p>
+      </section>
+
+      <section id="vista-agentes" role="tabpanel" aria-labelledby="tab-agentes">
+        <div id="columnas-agentes" class="columnas"></div>
+      </section>
+      <section id="vista-familias" role="tabpanel" aria-labelledby="tab-familias" hidden>
+        <div id="columnas-familias" class="columnas"></div>
+        <p id="no-quieren" class="no-quieren"></p>
+      </section>
+      <section id="vista-ficha" role="tabpanel" aria-labelledby="tab-ficha" hidden>
+        <div id="ficha" class="ficha"></div>
+      </section>
+    </main>
+
+    <aside class="actividad" aria-labelledby="titulo-actividad">
+      <h2 id="titulo-actividad">Lo que acaba de pasar</h2>
+      <ol id="actividad" class="hechos"></ol>
+    </aside>
+
+    <footer>
+      Inscrito · Hackatón México 2026 · Demo: el colegio, las familias, los celulares y los montos son ficticios.
+      No es un cobro real ni un sitio de pey o de Banxico.
+      · <a href="/privacidad">Aviso de privacidad</a>
+    </footer>
+  </div>
+  <script src="/equipo.js" type="module"></script>
+</body>
+</html>

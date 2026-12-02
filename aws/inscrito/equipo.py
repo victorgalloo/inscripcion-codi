@@ -119,8 +119,9 @@ def _plural(n: int, uno: str, varios: str) -> str:
 
 # ───────── hechos: de la bitácora y de las conversaciones ─────────
 
-def _hecho(en_ms: int, agente: str | None, texto: str, ok: bool = True, rechazo: bool = False) -> dict[str, Any]:
-    h = {"en": int(en_ms), "agente": agente, "texto": texto, "ok": ok}
+def _hecho(en_ms: float, agente: str | None, texto: str, ok: bool = True, rechazo: bool = False) -> dict[str, Any]:
+    # Al segundo: la bitácora guarda milisegundos y las conversaciones segundos; así se ordenan parejo.
+    h = {"en": int(en_ms) // 1000 * 1000, "agente": agente, "texto": texto, "ok": ok}
     if rechazo:
         h["rechazo"] = True
     return h
@@ -403,7 +404,8 @@ def equipo(t: dict[str, Any], ahora_ms: int, colegio: str | None = None) -> dict
     todos = [h for e in t.get("bitacora") or [] if isinstance(e, dict) and (h := de_bitacora(e))]
     for f in fichas:
         todos += de_conversacion(f)
-    # Del más nuevo al más viejo; a la misma hora, el que se anotó después va primero.
+    # Del más nuevo al más viejo; en el mismo segundo, el que va después en la lista (las conversaciones van después
+    # de la bitácora) sale primero.
     todos = [h for _, h in sorted(enumerate(todos), key=lambda x: (x[1]["en"], x[0]), reverse=True)]
 
     familias_de = {

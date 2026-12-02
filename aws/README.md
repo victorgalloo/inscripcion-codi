@@ -157,7 +157,10 @@ Las mismas que `src/worker.ts`, con el mismo JSON:
   `POST /api/demo/colegiatura/consentimiento` (`{colegiaturaId, texto}`: «sí», «no» o «ya no quiero el cobro por
   CoDi») y `POST /api/demo/colegiatura/qr` (`{colegiaturaId}` → QR CoDi a pedido, nunca push). `/api/activacion/resultado`
   con `pagado` trae `pregunta: "aceptoCobroCodi"`.
-- **Página:** `GET /privacidad` (estática, `public/privacidad.html`).
+- **Página:** `GET /privacidad` (estática, `public/privacidad.html`) y `GET /equipo` (`public/equipo.html`, ver
+  [Equipo](#equipo)).
+- **Equipo (hito 7, solo lectura):** `GET /api/equipo?escuela=…` → `{registradas, embudo, columnas, agentes,
+  familias, actividad}` (equipo.py). No guarda nada ni llama a pey ni a ningún modelo.
 - **Adopción (hito «activación», solo con `PAGOS_PROVEEDOR=mock`; si no, 403):** `POST /api/demo/adopcion/iniciar`
   (carga las 6 familias de ejemplo y, con ellas, las colegiaturas del mes), `POST /api/demo/adopcion/respuesta`
   (`{familiaId, texto}` → `{ficha, interpretacion, mensaje, fuente, agente, embudo, paso}`),
@@ -360,7 +363,7 @@ no cobra en reposo: solo cuando una familia contesta y hay llave, con el tope de
   mensaje de Flow por la Cloud API y los WhatsApp a la familia (factura, cobranza) siguen simulados.
 - **Proveedor de timbrado real:** el adaptador HTTP es genérico; conectar uno es un traductor detrás de
   `FACTURACION_URL`. No hay ninguno configurado.
-- Sin dominio propio (se usa `*.cloudfront.net`), sin bitácoras de acceso de CloudFront y sin WAF (cobra fijo al
+- Sin alias propio en CloudFront (los nombres entran por el Worker de [Nombres propios](#nombres-propios)), sin bitácoras de acceso de CloudFront y sin WAF (cobra fijo al
   mes); el tope de la HTTP API es la única protección contra abuso.
 - **Grok con la llave real:** todo se probó con un transporte falso (ver [Grok](#grok), «Probarlo con la llave
   real»).
@@ -373,6 +376,29 @@ no cobra en reposo: solo cuando una familia contesta y hay llave, con el tope de
   real es un `ADD` sin techo y la reserva supone 4,000 tokens de salida).
 - La Lambda de la alarma lee el secreto `inscrito/pey` completo (también la llave del Flow y la de Grok, que no
   usa). Se parte el secreto cuando haya modo real.
+
+## Equipo
+
+`public/equipo.html` (+ `equipo.js`, con su `<style>` dentro) es el panel del colegio: cada agente es una tarjeta que
+cambia sola de columna (Trabajando ahora · Esperando a la familia · Atorado · Necesita a una persona), las familias por
+paso del embudo, la ficha de cada agente y «Lo que acaba de pasar». Consulta `GET /api/equipo` cada 2.5 s. Todo sale
+de `inscrito/equipo.py`, función pura sobre el tablero: los agentes son los módulos que hacen el trabajo (campaña,
+seguimiento y soporte de `embudo.py`; cobranza; conciliación; facturación, solo de la inscripción; admisiones) y la
+regla de las columnas vive ahí con su prueba (`tests/test_equipo.py`). Los textos de la bitácora se reescriben sin
+montos, ligas, RFC ni celulares. Los 4 botones usan solo rutas de demo que ya existían (`/api/demo/adopcion/*`,
+`/api/demo/colegiatura/{avanzar,aceptar}`, `/api/demo/aceptar`). `equipo.html?escuela=demo-…` abre la demo de esa
+visita; sin el parámetro crea la suya. La portada liga a `/equipo?escuela=…`.
+
+## Nombres propios
+
+- `https://hackathoncodi.superleads.mx` (la demo) y `https://hackathoncodibackend.superleads.mx` (el panel: `/` sirve
+  `/equipo`) entran por un Worker de Cloudflare que solo pasa la petición a CloudFront con `x-forwarded-host`
+  (`cloudflare/dominio/`, con su README y `node --test`). Todo lo demás sigue en este stack.
+- La CloudFront Function `HostPublico` usa ese `x-forwarded-host` para `x-host-publico` (las ligas que arma la Lambda)
+  solo si está en el contexto `dominios`, **escrito en `infra/cdk.json`** (un `-c` no se guarda entre despliegues).
+  Fuera de la lista o ausente: el `Host` de CloudFront, como antes. Mayúsculas no cuentan; el puerto se quita.
+- `PaginasSinHtml` sirve `/equipo` desde `equipo.html`, igual que `/privacidad`.
+- Pruebas: `tests/test_nombres_propios.py` (las dos Functions corren con Node).
 
 ## Adopción
 
