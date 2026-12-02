@@ -110,6 +110,19 @@ def main() -> int:
     hay_video = re.search(r"Video de demostración[^\n]*https?://", enlaces)
     anota(bool(hay_video), "Video: enlace", "puesto" if hay_video else "falta grabarlo y poner la liga")
 
+    reglas = AQUI / "5-reglas.md"
+    if reglas.exists():
+        cuentan = reglas.read_text(encoding="utf-8").split("## Después de entregar")[0]
+        abiertas = re.findall(r"^- \[ \] (§[\d.]+)", cuentan, re.M)
+        cerradas = re.findall(r"^- \[x\] ", cuentan, re.M)
+        total = len(abiertas) + len(cerradas)
+        detalle = f"{len(cerradas)} de {total} cumplidas"
+        if abiertas:
+            detalle += " · faltan " + ", ".join(abiertas)
+        anota(not abiertas, "Reglas: lista de control", detalle)
+    else:
+        anota(False, "Reglas: lista de control", "no existe 5-reglas.md")
+
     if sin_red:
         anota(None, "Demo pública", "no se revisó (--sin-red)")
     else:
@@ -124,6 +137,12 @@ def main() -> int:
             anota(codigo == 200, f"Demo {camino}", f"HTTP {codigo} ({para})")
             if camino == "/":
                 portada = cuerpo
+            if camino == "/api/config":
+                simulada = '"proveedor":"mock"' in cuerpo.replace(" ", "")
+                anota(not simulada, "Demo: cobro real por el API", "simulada (§6.2)" if simulada else "bien")
+        codigo, aviso = traer(DEMO + "/privacidad")
+        completo = codigo == 200 and re.search(r"derechos|ARCO", aviso) is not None
+        anota(completo, "Demo /privacidad", "aviso completo" if completo else f"HTTP {codigo}: falta el aviso de privacidad (§16.3)")
         if not portada:
             anota(False, "Demo: portada", "no se pudo leer; pestañas y nombre sin revisar")
         else:

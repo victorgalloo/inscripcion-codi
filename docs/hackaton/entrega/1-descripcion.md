@@ -12,7 +12,7 @@ antes de enviar (`python3 docs/hackaton/entrega/verificar.py` no pasa mientras q
 **Qué hace.** Un equipo de tres agentes trabaja para el colegio dentro de WhatsApp:
 
 1. **Adopción.** Trata el registro en CoDi como una venta que se cierra cuando la familia queda registrada. Le pregunta con qué banco paga, le da los pasos para activar CoDi en esa app y le manda un cobro de prueba de $1 para confirmar que quedó. El colegio ve cuántas familias ya pueden pagar sin comisión. Una vez registradas, el uso llega solo.
-2. **Cobranza.** Avisa antes y, el día de pago, manda la solicitud de cobro CoDi al celular de la familia y un WhatsApp. Si no pagan, emite un cobro nuevo, agrega el QR y al quinto día le pasa el caso al colegio. Nunca reutiliza un cobro vencido.
+2. **Cobranza.** Avisa antes y, el día de pago, manda la solicitud de cobro CoDi ⟦solo a quien aceptó pagar así⟧ y un WhatsApp. Si no pagan, emite un cobro nuevo, agrega el QR y al quinto día le pasa el caso al colegio. Nunca reutiliza un cobro vencido.
 3. **Facturación.** ⟦En cuanto un pago queda conciliado, sea inscripción o colegiatura,⟧ emite la factura (CFDI 4.0) y la manda por el mismo chat.
 
 La puerta de entrada es la inscripción: la familia pide informes y paga en la misma conversación. Si quien llega es su asistente de IA, recibe un `HTTP 402` en pesos con el cobro CoDi y la familia lo aprueba en su banco.

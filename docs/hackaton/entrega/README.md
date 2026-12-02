@@ -12,6 +12,7 @@ entrega sin alguna pieza obligatoria, o con la demo o el video caídos al cierre
 | 5 | Instrucciones para probar | Obligatoria, máx. 1000 palabras | [2-instrucciones.md](2-instrucciones.md) | Borrador 1, comprobado en local |
 | 6 | Integrantes | Obligatoria, igual que en el portal | [4-integrantes-y-enlaces.md](4-integrantes-y-enlaces.md) | Un integrante |
 | 7 | Repositorio, presentación, métricas, testimonios | Opcionales | [4-integrantes-y-enlaces.md](4-integrantes-y-enlaces.md) | Solo el repositorio |
+| 8 | Cumplimiento de las Reglas | No se sube: es la lista de control propia | [5-reglas.md](5-reglas.md) | 8 de 20 al 1-dic |
 
 En cada archivo, lo que se pega en el portal es lo que está entre `<!-- inicio -->` y `<!-- fin -->`. Lo marcado con
 ⟦ ⟧ todavía no es cierto o falta: se cumple o se quita antes de enviar.
