@@ -2,9 +2,10 @@
 
 Port de Inscrito (`src/`, TypeScript sobre Cloudflare) al stack que piden los bounties de pey: **AWS CDK**,
 **Lambda + API Gateway con funciones en Python** y **DynamoDB**. Hitos 1, 2 y 4 de 5: todo el producto del Worker
-ya está en Python, la página (`public/`, sin cambios) sale del mismo stack y el agente de adopción usa Grok con
-tope de gasto (sección [Grok](#grok)). El Worker de Cloudflare sigue
-intacto y en verde (`npm run check`); esta carpeta es independiente.
+ya está en Python, la página (`public/`) sale del mismo stack y el agente de adopción usa Grok con tope de gasto
+(sección [Grok](#grok)). Hito «reglas»: push de colegiatura solo a quien lo aceptó, aviso de privacidad en
+`/privacidad` y el plugin de WordPress separado en `wordpress/` (sección [Reglas](#reglas-del-hackatón)). El Worker
+de Cloudflare sigue intacto y en verde (`npm run check`); esta carpeta es independiente.
 
 ```
 aws/
@@ -25,7 +26,7 @@ aws/
     pagos/             tipos.py (interfaz y validaciones) · mock.py (CoDi simulado) · pey.py (cliente de pey) · fabrica.py
   capas/cripto/        requirements.txt de la capa de Lambda con `cryptography` (solo para el WhatsApp Flow)
   infra/               UN stack de CDK en Python: «Inscrito»
-  tests/               228 pruebas (unittest), sin red ni AWS (test_stack.py sintetiza el stack sin armar assets)
+  tests/               240 pruebas (unittest), sin red ni AWS (test_stack.py sintetiza el stack sin armar assets)
   check.sh             pruebas + cdk synth
   RESULTADO.json       resumen del hito (commit, pruebas, recursos, rutas, pendientes)
 ```
@@ -37,6 +38,7 @@ aws/
         │  https://<id>.cloudfront.net   (un solo origen: el navegador no necesita CORS)
         ▼
   CloudFront ── por omisión ───────────────► S3 privado: public/ (solo CloudFront lo lee, con OAC)
+     │  CloudFront Function «PaginasSinHtml»: /privacidad → privacidad.html
      │  /api/* · /webhooks/* · /llms.txt · /agente/*
      │  sin caché · todo el request menos Host · CloudFront Function: Host público → x-host-publico
      │  encabezado de origen x-inscrito-origen con el valor del secreto generado «SecretoOrigen»
@@ -54,10 +56,10 @@ aws/
   Despliegue: BucketDeployment sube public/ a S3 e invalida CloudFront (Lambda que solo corre al desplegar)
 ```
 
-`cdk synth` da **48 recursos**: 1 CloudFront::Distribution, 1 CloudFront::Function, 1 CloudFront::OriginAccessControl,
-1 S3::Bucket + 1 S3::BucketPolicy, 1 ApiGatewayV2::Api + Stage + Integration + 9 Route, 4 Lambda::Function (Api,
-Alarma y las dos de CDK para subir la página y vaciar el bucket al borrar), 2 Lambda::LayerVersion (Cripto y la
-AWS CLI de BucketDeployment), 10 Lambda::Permission, 4 IAM::Role + 3 IAM::Policy, 2 Logs::LogGroup, 1
+`cdk synth` da **43 recursos**: 1 CloudFront::Distribution, 2 CloudFront::Function (HostPublico y PaginasSinHtml),
+1 CloudFront::OriginAccessControl, 1 S3::Bucket + 1 S3::BucketPolicy, 1 ApiGatewayV2::Api + Stage + Integration + 6
+Route, 4 Lambda::Function (Api, Alarma y las dos de CDK para subir la página y vaciar el bucket al borrar), 2
+Lambda::LayerVersion (Cripto y la AWS CLI de BucketDeployment), 7 Lambda::Permission, 4 IAM::Role + 3 IAM::Policy, 2 Logs::LogGroup, 1
 DynamoDB::GlobalTable, 2 SecretsManager::Secret (`inscrito/pey` y el de origen de CloudFront), 1 Events::Rule, 1 Custom::CDKBucketDeployment y 1
 Custom::S3AutoDeleteObjects.
 
@@ -90,7 +92,7 @@ WhatsApp Flow cifran de verdad con una llave RSA de prueba generada al correr.
 | `modo.ts` + `pagos/fabrica.ts` | `modo.py` + `pagos/fabrica.py` | modo: 5 | test_modo: 5 |
 | `conciliacion.ts` | `conciliacion.py` | conciliacion: 10 | test_conciliacion: 10 |
 | `vencimiento.ts` | `vencimiento.py` | vencimiento: 8 | test_vencimiento: 8 |
-| `cobranza.ts` | `cobranza.py` | cobranza: 10 | test_cobranza: 10 |
+| `cobranza.ts` | `cobranza.py` | cobranza: 10 | test_cobranza: 10 · test_consentimiento: 11 |
 | `agenda-cobranza.ts` | `agenda_cobranza.py` | agenda-cobranza: 10 | test_agenda_cobranza: 10 |
 | `activacion.ts` | `activacion.py` | activacion: 10 | test_activacion: 10 |
 | `pagos/pey.ts` + `pagos/mock.ts` | `pagos/pey.py` + `pagos/mock.py` | pagos: 9 | test_pagos: 9 |
@@ -104,14 +106,18 @@ WhatsApp Flow cifran de verdad con una llave RSA de prueba generada al correr.
 | `qr.ts` (qrcode-generator) | `qr.py` | — | test_qr: 2 |
 | `tablero.ts` (Durable Object) | `tablero.py` + `almacen.py` | — | test_tablero: 11 · test_tablero_hito2: 4 |
 | `worker.ts` | `api.py` + `respuestas.py` | — | test_api: 13 · test_api_hito2: 9 |
-| — (hito 4) | `ia/grok.py` + `ia/adopcion.py` + `ia/gasto.py` | — | test_ia_adopcion: 29 · test_ia_gasto: 7 |
-| — (hito 4) | `api.py` (origen, escuela 400) · `infra/stack.py` | — | test_endurecimientos: 5 · test_stack: 6 |
-| **Total** | | **130** | **228** |
+| — (hito 4) | `ia/grok.py` + `ia/adopcion.py` + `ia/gasto.py` | — | test_ia_adopcion: 33 · test_ia_gasto: 7 |
+| — (hito 4) | `api.py` (origen, escuela 400) · `infra/stack.py` | — | test_endurecimientos: 5 · test_stack: 8 |
+| — (reglas) | `public/privacidad.html` · `mensajes.py` · `infra/stack.py` | — | test_privacidad: 5 |
+| — (reglas) | separación de `wordpress/` | — | test_separable: 2 |
+| **Total** | | **130** | **240** |
 
 Paridad: cada caso de los 15 archivos de `test/` está traducido con los mismos datos y las mismas
 expectativas (130 de 130). Donde el TS usa datos de una persona real (el titular de la CLABE de pruebas de
-pey), la prueba Python usa un nombre ficticio. Las 51 pruebas de más cubren lo que en el TS no tenía prueba:
-el QR, el tablero sobre DynamoDB (escrituras simultáneas, alarma, TTL), la Lambda de punta a punta y el plugin.
+pey), la prueba Python usa un nombre ficticio. Las 110 pruebas de más cubren lo que en el TS no tenía prueba:
+el QR, el tablero sobre DynamoDB (escrituras simultáneas, alarma, TTL), la Lambda de punta a punta, Grok, el
+consentimiento del push, el aviso de privacidad y la separación del plugin. Los planes de prueba de cobranza y
+agenda llevan ahora `aceptoCobroCodi: true` (con CoDi activo y el sí, todo igual que en el TS).
 Los datos viajan como diccionarios con las mismas llaves del TypeScript (`montoMXN`, `expiraEn`, `factura`…),
 así el JSON de la Lambda es el mismo que el del Worker.
 
@@ -121,7 +127,8 @@ Las mismas que `src/worker.ts`, con el mismo JSON:
 
 - **Núcleo:** `GET /api/config`, `POST /api/demo/iniciar`, `GET /api/tablero`, `POST /api/leads`,
   `POST /api/cobros` (push o QR), `POST /api/demo/aceptar` (por `leadId`, `cobroContactoId` o `payment_token`),
-  `POST /api/demo/vencer`, `POST /api/demo/colegiaturas`, `POST /api/demo/colegiatura/{avanzar,activar-codi,aceptar}`,
+  `POST /api/demo/vencer`, `POST /api/demo/colegiaturas`, `POST /api/demo/colegiatura/{avanzar,activar-codi,aceptar}`
+  (`aceptar` concilia el último cobro, push o QR),
   `POST /webhooks/codi` (concilia, factura y avisa por ntfy).
 - **Agentes:** `GET /agente/oferta.json`, `GET /api/agente/oferta.json`, `GET /llms.txt`,
   `POST /api/agente/apartar`, `POST /api/inscripcion` (402 → 200), `GET /api/agente/apartar/{token}`,
@@ -133,8 +140,14 @@ Las mismas que `src/worker.ts`, con el mismo JSON:
 - **Nuevas (el Worker no las tenía):** `POST /api/activacion` (`{texto}` → guía para activar CoDi según el
   banco), `POST /api/activacion/resultado` (`{resultado}`) y `POST /api/activacion/respuesta` (`{texto, banco?}`
   → interpretación + siguiente mensaje + `fuente`; ver [Grok](#grok)). `/api/config` trae además `ia`.
+  Del hito «reglas»: `POST /api/activacion/consentimiento` (`{texto}` → `{consentimiento, acepta, mensaje}`),
+  `POST /api/demo/colegiatura/consentimiento` (`{colegiaturaId, texto}`: «sí», «no» o «ya no quiero el cobro por
+  CoDi») y `POST /api/demo/colegiatura/qr` (`{colegiaturaId}` → QR CoDi a pedido, nunca push). `/api/activacion/resultado`
+  con `pagado` trae `pregunta: "aceptoCobroCodi"`.
+- **Página:** `GET /privacidad` (estática, `public/privacidad.html`).
 
-`public/` no cambió: ninguna ruta lo obligó. La caja «lo que contesta la familia» del hito 4 no se agregó: en
+`public/` solo cambió en lo que piden las Reglas: `privacidad.html`, su liga en el pie de `index.html` y junto al
+aviso corto de `app.js`, y `colegiaturas.js` (quién aceptó el cobro, pasos sin push, botones de sí, retiro y QR). La caja «lo que contesta la familia» del hito 4 no se agregó: en
 `public/` no hay pantalla de activación (nadie llama a `/api/activacion`), así que no había dónde ponerla limpia.
 
 ## Qué cambió respecto al Worker (y por qué)
@@ -172,6 +185,37 @@ Las mismas que `src/worker.ts`, con el mismo JSON:
 - **El plugin de WordPress ya no vive aquí** (Reglas §15.4 y §15.8: si gana el bounty se cede a pey). Su backend
   está en [`wordpress/aws/`](../wordpress/README.md), con su propio cliente de pey, su tabla y su stack
   `PagaConCodi`. `tests/test_separable.py` falla si algo de `aws/` importa código de `wordpress/`.
+
+## Reglas del hackatón
+
+Lista de control: `docs/hackaton/entrega/5-reglas.md` en la rama `hackaton`. Este hito cierra las tres casillas de
+código.
+
+**§7.3 (b) · push de colegiatura solo a quien lo aceptó.** El plan lleva `codiActivo`, `aceptoCobroCodi` (bool) y
+`aceptoEn` (unix s); al retirar, `retiroEn` (y `aceptoEn` se conserva como constancia). El sí se da al final de la
+activación: `mensaje_tras_prueba("pagado")` termina con `PREGUNTA_COBRO_CODI` (mensajes.py), porque el cobro de prueba
+de $1 pagado no basta. Un paso que cobra manda push solo si `codiActivo` y `aceptoCobroCodi` son `true`
+(`cobranza.acepta_push`); si falta cualquiera, el paso manda el WhatsApp con el monto y ofrece el QR, que se genera
+cuando la familia lo pide (`agenda_cobranza.pedir_qr`, ruta `/api/demo/colegiatura/qr`). La guía de adopción sigue
+saliendo para quien no tiene CoDi. «Ya no quiero el cobro por CoDi» apaga el push desde ese momento. En la demo,
+Navarro y Salas aceptaron (instante ficticio del 20-nov-2026) e Ibarra no tiene CoDi: recibe solo mensajes. «Familias
+con CoDi» cuenta las que aceptaron. Pruebas: `tests/test_consentimiento.py`.
+
+**§7.3 (a) · antes del push, quién cobra, cuánto y el concepto.** En inscripción ya pasaba (`mensaje_antes_del_cobro`).
+En colegiaturas no: el WhatsApp del paso solo decía monto y mes. Ahora cada paso con push (y cada QR pedido) lleva el
+detalle completo: beneficiario, monto, concepto, referencia, vigencia y la liga al aviso de privacidad.
+
+**§16.3 · aviso de privacidad.** `public/privacidad.html`, servido como el resto de `public/`. En CloudFront una
+Function de la ruta por omisión cambia `/privacidad` por `/privacidad.html` (S3 no agrega la extensión); en Cloudflare
+lo resuelven los assets. Ligado desde el pie de la portada, junto al aviso corto del chat y al final del mensaje previo
+al cobro. Pruebas: `tests/test_privacidad.py` (la Function corre con Node y un servidor local sirve `public/`).
+
+**§15.4 y §15.8 · plugin separable.** Ver arriba, «El plugin de WordPress ya no vive aquí».
+
+**Diferencias con el Worker (a propósito; `src/` no se tocó):** el Worker sigue mandando push a todas las familias
+con `codiActivo` y su mensaje previo al cobro no trae la liga a `/privacidad`. La demo de Cloudflare sí sirve la página
+y las ligas de `public/`, pero no tiene el consentimiento: `colegiaturas.js` la dibuja como antes cuando el plan no
+trae `aceptoCobroCodi`.
 
 ## Desplegar
 

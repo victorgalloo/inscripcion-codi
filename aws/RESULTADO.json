@@ -1,10 +1,20 @@
 {
-  "encargo": "hito-4-grok-adopcion",
+  "encargo": "hito-reglas",
   "estado": "hecho",
-  "commit": "16a4b7b",
-  "pruebas_python": 228,
+  "commit": "ece4d7d",
+  "commits": {
+    "C_plugin_separable": "d3d66ba",
+    "B_privacidad": "0d0445d",
+    "A_consentimiento": [
+      "f968b01",
+      "ece4d7d"
+    ]
+  },
+  "pruebas_python": 240,
+  "pruebas_wordpress": 15,
   "pruebas_ts": 130,
-  "recursos_cdk": 48,
+  "recursos_cdk": 43,
+  "recursos_cdk_paga_con_codi": 14,
   "rutas": [
     "GET /api/config",
     "POST /api/demo/iniciar",
@@ -14,10 +24,11 @@
     "POST /api/demo/aceptar",
     "POST /api/demo/vencer",
     "POST /api/demo/colegiaturas",
-    "POST /api/demo/colegiatura/{avanzar|activar-codi|aceptar}",
+    "POST /api/demo/colegiatura/{avanzar|activar-codi|consentimiento|qr|aceptar}",
     "POST /api/activacion",
     "POST /api/activacion/resultado",
     "POST /api/activacion/respuesta",
+    "POST /api/activacion/consentimiento",
     "POST /webhooks/codi",
     "GET /agente/oferta.json",
     "GET /api/agente/oferta.json",
@@ -37,52 +48,45 @@
     "POST /api/facturas/{id}/cancelar",
     "POST /api/facturas/datos-fiscales",
     "POST /webhooks/facturacion",
-    "POST /cobros",
-    "GET /cobros/{id}",
-    "POST /webhooks/pey/{sitioId}",
+    "GET /privacidad (public/privacidad.html; CloudFront Function → .html)",
     "GET /* (public/ desde S3 por CloudFront)"
   ],
   "resumen": [
-    "✓ Grok en el agente de adopción: interpretar (banco y paso del catálogo) y redactar con marcadores; reglas primero",
-    "✓ Reglas duras con prueba: sin montos, ligas, correos, 6+ dígitos ni marcadores ajenos; texto de la familia enmascarado; respaldo exacto en plantillas",
-    "✓ Contador de gasto en DynamoDB (item ia#gasto) con reserva condicional antes de cada llamada y tope GROK_TOPE_USD=25",
-    "✓ POST /api/activacion/respuesta e ia {configurada, modelo, gastoUSD, topeUSD} en /api/config, sin la llave",
-    "✓ x-host-publico solo se cree con el secreto de origen que agrega CloudFront (x-inscrito-origen)",
-    "✓ Escuela inválida en /llms.txt y /agente/oferta.json → 400 (diferencia anotada con el TS, que da 500)",
-    "✓ test_stack.py sintetiza el stack sin red y afirma rutas, bucket privado, pago por uso, arm64/3.12 y permisos",
-    "✕ Caja «lo que contesta la familia» en public/: no se agregó (no hay pantalla de activación en public/)",
-    "✕ Nada probado contra xAI: sin llave y con candado; todo con transporte falso",
-    "→ Desplegar (otra persona), cargar grokApiKey en inscrito/pey y probar con unas respuestas reales"
+    "✓ §7.3(b): push de colegiatura solo con codiActivo y aceptoCobroCodi; sin ellos, WhatsApp con el monto y QR a pedido",
+    "✓ Pregunta del sí al final de la activación (el cobro de prueba pagado no basta) y retiro «ya no quiero el cobro por CoDi»",
+    "✓ §7.3(a): cada push y cada QR de colegiatura llevan beneficiario, monto, concepto, referencia y vigencia (antes solo monto y mes)",
+    "✓ Tablero: chip de quién aceptó, Ibarra solo con mensajes, contador «familias con CoDi» = las que aceptaron",
+    "✓ §16.3: /privacidad (public/privacidad.html) con responsable, datos, finalidades, encargados, ARCO, retiro y fecha; ligado desde el pie y el mensaje previo al cobro",
+    "✓ §15.4/§15.8: wordpress/aws con su cliente de pey, firma, tabla y stack PagaConCodi; plugin.py y sus rutas fuera de Inscrito; prueba de separación en cada lado",
+    "✕ src/ (Worker de Cloudflare) no se tocó: ahí el push sigue saliendo a todas las familias con codiActivo y el mensaje previo no liga a /privacidad",
+    "✕ Nada desplegado: la demo publicada no cambia hasta que alguien despliegue",
+    "→ Desplegar Inscrito y PagaConCodi tras revisión; decidir si la demo pública de la entrega es la de AWS o se porta el consentimiento al Worker"
   ],
   "pendientes": [
-    "Desplegar los cambios del hito 4 tras revisión (cdk deploy); crea el secreto de origen (+US$0.40/mes)",
-    "Cargar grokApiKey en el secreto inscrito/pey (no está en la plantilla para no regenerar el secreto)",
-    "Comprobar en la nube que CloudFront resuelva la referencia dinámica del encabezado x-inscrito-origen",
-    "Probar con la llave real: precio real de grok-4.3, tokens de razonamiento y calidad de los mensajes (sin dato hasta llamarlo)",
-    "WhatsApp real: los mensajes a la familia siguen simulados; la ruta nueva solo devuelve el texto",
-    "Proveedor de timbrado real, dominio propio, bitácoras de CloudFront y WAF (igual que en el hito 2)"
+    "Desplegar Inscrito (cdk deploy) para publicar /privacidad, el consentimiento y la Function PaginasSinHtml",
+    "Desplegar PagaConCodi (stack aparte, nunca desplegado) si se inscribe el bounty",
+    "Portar el consentimiento y la liga del aviso al Worker (src/) si la demo de la entrega sigue en Cloudflare: este encargo no podía tocar src/",
+    "Revisar el texto del aviso con quien lleve lo legal (plazos ARCO: el aviso dice «el plazo que marca la ley», sin cifra)",
+    "Los pendientes del hito 4 siguen: grokApiKey, WhatsApp real, proveedor de timbrado real"
   ],
   "bloqueos": [
     {
-      "que": "Llave de la API de xAI cargada como grokApiKey en inscrito/pey (no se pidió ni se usó)",
-      "para": "victor",
-      "liga": "https://console.x.ai"
-    },
-    {
-      "que": "Sesión de AWS para desplegar los cambios del hito 4 después de la revisión",
+      "que": "Sesión de AWS para desplegar Inscrito y PagaConCodi después de la revisión",
       "para": "victor",
       "liga": "https://superleads.awsapps.com/start"
     }
   ],
   "evidencia": [
-    "commit fc888ce",
-    "commit b2229a8",
-    "commit 16a4b7b",
-    "aws/inscrito/ia/",
-    "aws/tests/test_ia_adopcion.py",
-    "aws/tests/test_ia_gasto.py",
-    "aws/tests/test_endurecimientos.py",
-    "aws/tests/test_stack.py",
-    "aws/README.md#grok"
+    "commit d3d66ba",
+    "commit 0d0445d",
+    "commit f968b01",
+    "commit ece4d7d",
+    "aws/tests/test_consentimiento.py",
+    "aws/tests/test_privacidad.py",
+    "aws/tests/test_separable.py",
+    "wordpress/aws/tests/test_separable.py",
+    "public/privacidad.html",
+    "aws/README.md#reglas-del-hackatón",
+    "wordpress/README.md"
   ]
 }
