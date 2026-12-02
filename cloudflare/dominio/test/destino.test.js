@@ -46,6 +46,17 @@ test("el Worker reescribe en el panel, agrega x-forwarded-host y no sigue redire
   assert.equal(vistas[0].init.headers.get("x-forwarded-host"), "hackathoncodibackend.superleads.mx");
   assert.equal(vistas[0].init.headers.get("host"), null);
   assert.equal(vistas[0].init.redirect, "manual");
+  assert.equal(vistas[0].init.cache, "no-store");
   assert.equal(r.status, 301);
   assert.equal(r.headers.get("location"), `${PANEL}/equipo/`);
+});
+
+test("lo que el origen manda sin Cache-Control sale con no-cache; el que lo trae lo conserva", async (t) => {
+  let cabeceras = {};
+  t.mock.method(globalThis, "fetch", async () => new Response("x", { status: 200, headers: cabeceras }));
+  const sin = await worker.fetch(new Request(`${FRENTE}/equipo.js`), { ORIGEN });
+  assert.equal(sin.headers.get("cache-control"), "no-cache");
+  cabeceras = { "cache-control": "no-store" };
+  const con = await worker.fetch(new Request(`${FRENTE}/api/config`), { ORIGEN });
+  assert.equal(con.headers.get("cache-control"), "no-store");
 });

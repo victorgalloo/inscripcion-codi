@@ -34,8 +34,13 @@ export default {
       headers: h,
       body: ["GET", "HEAD"].includes(req.method) ? undefined : req.body,
       redirect: "manual",
+      // Sin esto Cloudflare guarda 4 horas los .js y .css que pasan por aquí: tras publicar en AWS, el nombre
+      // propio seguía sirviendo el equipo.js anterior junto al equipo.html nuevo.
+      cache: "no-store",
     });
     const sal = new Headers(r.headers);
+    // El origen (S3) no manda Cache-Control en las páginas: que el navegador pregunte siempre (hay ETag).
+    if (!sal.has("cache-control")) sal.set("cache-control", "no-cache");
     const loc = sal.get("location");
     if (loc) sal.set("location", reescribirLocation(loc, env.ORIGEN, u.origin));
     return new Response(r.body, { status: r.status, statusText: r.statusText, headers: sal });
