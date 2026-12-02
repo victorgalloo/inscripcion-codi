@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import unicodedata
 from collections.abc import Mapping
 from typing import Any
 
@@ -86,18 +87,23 @@ def enmascarar(texto: str) -> str:
 MARCADORES = ("monto", "liga", "colegio")
 _MARCADOR = re.compile(r"\{([^{}]*)\}")
 _DINERO = re.compile(r"(?i)\$|\b(?:mxn|usd|pesos?|d[oó]lares?|centavos?)\b")
-_URL_SALIDA = re.compile(r"(?i)https?:|www\.|\b[\w-]+\.(?:com|mx|org|net|io|app|inc|info|gob)\b")
-_SEIS_DIGITOS = re.compile(r"\d(?:[\s.\-]?\d){5,}")
+# Ligas y dominios: «palabra.tld» con cualquier TLD de 2 o más letras pegado al punto («app.Luego» se frena;
+# «app. Luego», el punto final de una frase, no) y una «/» pegada a letras o dígitos («bit.ly/x», «/codi»).
+_URL_SALIDA = re.compile(r"(?i)https?:|www\.|[^\W_]\.[^\W\d_]{2,}|[^\W_]/|/[^\W_]")
+# 2 o más dígitos, aunque vengan separados por espacio, coma, punto, apóstrofo o guion (montos «4850», «4 850»,
+# «1,500», folios, celulares). Los pasos se dicen «primero», «luego» o con un dígito suelto.
+_NUMERO = re.compile(r"\d(?:[\s.,'\-]?\d)+")
 
 
 def mensaje_seguro(texto: Any, permitidos: tuple[str, ...]) -> str | None:
     """El mensaje del modelo si pasa las reglas duras, o None (va la plantilla). No llena marcadores."""
     if not isinstance(texto, str):
         return None
-    t = texto.strip()
+    # NFKC antes de revisar: «＄», «１５０» o «ｂｉｔ．ｌｙ» de ancho completo se vuelven «$», «150» y «bit.ly».
+    t = unicodedata.normalize("NFKC", texto).strip()
     if not t or len(t) > MAX_MENSAJE:
         return None
-    if _DINERO.search(t) or _URL_SALIDA.search(t) or "@" in t or _SEIS_DIGITOS.search(t):
+    if _DINERO.search(t) or _URL_SALIDA.search(t) or "@" in t or _NUMERO.search(t):
         return None
     if any(m not in permitidos for m in _MARCADOR.findall(t)):
         return None
