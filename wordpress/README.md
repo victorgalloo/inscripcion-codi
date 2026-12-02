@@ -7,13 +7,16 @@ cae directo en la CLABE del colegio, en su propia cuenta de pey.
 
 Requisito técnico del bounty: **AWS CDK + Lambda y API Gateway en Python + DynamoDB**.
 
+El backend ya no vive aquí: lo sirve la misma Lambda de Inscrito en [`aws/`](../aws/README.md), con un
+solo stack de CDK («Inscrito») para todo el proyecto.
+
 ```
-wordpress/
-  aws/cobros/app.py     Lambda: POST /cobros · GET /cobros/{id} · POST /webhooks/pey/{sitioId}
-  aws/cobros/pey.py     Cliente de la API de pey (push, QR, estado, webhooks Standard Webhooks). Solo stdlib.
-  aws/infra/            Stack CDK en Python (HTTP API, Lambda arm64, DynamoDB con TTL, Secrets Manager)
-  aws/tests/            Pruebas con pey y DynamoDB falsos
-  plugin/               (siguiente) el plugin PHP: bloque/shortcode, pasarela de WooCommerce, ajustes
+aws/inscrito/plugin.py      rutas del plugin: POST /cobros · GET /cobros/{id} · POST /webhooks/pey/{sitioId}
+aws/inscrito/pagos/pey.py   cliente de la API de pey (push, QR, estado), compartido con Inscrito. Solo stdlib.
+aws/inscrito/webhooks.py    firma Standard Webhooks (la de pey y la del aviso al sitio)
+aws/infra/                  stack CDK en Python (HTTP API, Lambda arm64, DynamoDB con TTL, Secrets Manager)
+aws/tests/test_plugin.py    las 12 pruebas del plugin, con pey y DynamoDB falsos
+wordpress/plugin/           (siguiente) el plugin PHP: bloque/shortcode, pasarela de WooCommerce, ajustes
 ```
 
 ## Cómo funciona
@@ -30,6 +33,6 @@ sitio. El celular se guarda enmascarado.
 
 ## Probar y desplegar
 ```bash
-cd wordpress/aws && ./check.sh                      # pruebas (+ synth si hay aws-cdk-lib)
-cd infra && pip install -r requirements.txt && cdk deploy
+aws/check.sh                                        # pruebas de todo el backend + cdk synth
+cd aws/infra && cdk deploy                          # (no se ha desplegado)
 ```
