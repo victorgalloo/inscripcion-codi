@@ -1,0 +1,288 @@
+# Paga con CoDi. Licencia GPL-2.0-or-later.
+msgid ""
+msgstr ""
+"Project-Id-Version: Paga con CoDi 0.1.0\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Domain: paga-con-codi\n"
+
+#: paga-con-codi.php:120
+msgid "Ajustes"
+msgstr ""
+
+#: assets/js/bloque.js:16 assets/js/bloque.js:29 includes/class-paga-con-codi-ajustes.php:84 includes/class-paga-con-codi-ajustes.php:85 includes/class-paga-con-codi-ajustes.php:197 includes/class-paga-con-codi-bloques-wc.php:67 includes/class-paga-con-codi-pasarela.php:25 includes/class-paga-con-codi-pasarela.php:51
+msgid "Paga con CoDi"
+msgstr ""
+
+#: assets/js/bloque.js:17
+msgid "Botón para cobrar con CoDi: solicitud a la app del banco o QR."
+msgstr ""
+
+#: assets/js/bloque.js:31
+msgid "Monto en pesos (por ejemplo 4850)"
+msgstr ""
+
+#: assets/js/bloque.js:39
+msgid "Concepto (máximo 40 caracteres)"
+msgstr ""
+
+#: includes/class-paga-con-codi-ajustes.php:133
+msgid "La URL del backend debe empezar con https:// y no llevar usuario, consulta ni fragmento."
+msgstr ""
+
+#: includes/class-paga-con-codi-ajustes.php:140
+msgid "El identificador del sitio va en minúsculas, números y guiones (3 a 40)."
+msgstr ""
+
+#: includes/class-paga-con-codi-ajustes.php:148
+msgid "La llave del sitio no tiene el formato esperado; se conservó la anterior."
+msgstr ""
+
+#: includes/class-paga-con-codi-ajustes.php:159
+msgid "El secreto del aviso debe verse como whsec_…; se conservó el anterior."
+msgstr ""
+
+#: includes/class-paga-con-codi-ajustes.php:190 includes/class-paga-con-codi-ajustes.php:193
+msgid "guardada"
+msgstr ""
+
+#: includes/class-paga-con-codi-ajustes.php:193
+msgid "sin guardar"
+msgstr ""
+
+#: includes/class-paga-con-codi-ajustes.php:198
+msgid "Cobra con CoDi a través de pey, con la cuenta de pey de tu colegio y tu propio backend en AWS. Paga con CoDi no es un producto oficial de pey ni de Banco de México."
+msgstr ""
+
+#: includes/class-paga-con-codi-ajustes.php:203
+msgid "URL del backend"
+msgstr ""
+
+#: includes/class-paga-con-codi-ajustes.php:203
+msgid "La salida UrlApi del stack PagaConCodi (https://…execute-api…amazonaws.com)."
+msgstr ""
+
+#: includes/class-paga-con-codi-ajustes.php:204
+msgid "Identificador del sitio"
+msgstr ""
+
+#: includes/class-paga-con-codi-ajustes.php:204
+msgid "El mismo con el que se dio de alta este sitio en el backend."
+msgstr ""
+
+#: includes/class-paga-con-codi-ajustes.php:205
+msgid "Llave del sitio"
+msgstr ""
+
+#: includes/class-paga-con-codi-ajustes.php:205
+msgid "Se guarda y no se vuelve a mostrar. Déjala vacía para conservar la actual."
+msgstr ""
+
+#: includes/class-paga-con-codi-ajustes.php:206
+msgid "Secreto del aviso"
+msgstr ""
+
+#: includes/class-paga-con-codi-ajustes.php:206
+msgid "whsec_… con el que el backend firma el aviso de pago. Se guarda y no se vuelve a mostrar."
+msgstr ""
+
+#: includes/class-paga-con-codi-ajustes.php:207
+msgid "Quién cobra"
+msgstr ""
+
+#: includes/class-paga-con-codi-ajustes.php:207
+msgid "El titular de la cuenta de pey del colegio, como lo verá la familia en su banco. Vacío = el nombre del sitio."
+msgstr ""
+
+#: includes/class-paga-con-codi-ajustes.php:208 includes/class-paga-con-codi-formulario.php:203
+msgid "Aviso de privacidad"
+msgstr ""
+
+#: includes/class-paga-con-codi-ajustes.php:208
+msgid "Liga al aviso de privacidad del colegio. Vacío = la página de privacidad del sitio."
+msgstr ""
+
+#: includes/class-paga-con-codi-ajustes.php:212
+msgid "URL del aviso que debes dar de alta en el backend:"
+msgstr ""
+
+#: includes/class-paga-con-codi-cobros.php:64
+msgid "Cada 5 minutos (Paga con CoDi)"
+msgstr ""
+
+#: includes/class-paga-con-codi-cobros.php:149 includes/class-paga-con-codi-cobros.php:300
+msgid "La página caducó. Recárgala e inténtalo de nuevo."
+msgstr ""
+
+#: includes/class-paga-con-codi-cobros.php:193 includes/class-paga-con-codi-formulario.php:134
+msgid "El cobro con CoDi no está disponible por ahora."
+msgstr ""
+
+#: includes/class-paga-con-codi-cobros.php:200 includes/class-paga-con-codi-formulario.php:179
+msgid "Escribe los 10 dígitos de tu celular."
+msgstr ""
+
+#: includes/class-paga-con-codi-cobros.php:204 includes/class-paga-con-codi-formulario.php:180
+msgid "Marca la casilla para recibir la solicitud de cobro en tu banco."
+msgstr ""
+
+#: includes/class-paga-con-codi-cobros.php:209
+msgid "Hiciste varias solicitudes seguidas. Espera unos minutos."
+msgstr ""
+
+#: includes/class-paga-con-codi-cobros.php:228
+msgid "No pudimos crear el cobro. Inténtalo de nuevo en unos minutos."
+msgstr ""
+
+#: includes/class-paga-con-codi-cobros.php:250
+#, php-format
+msgid "Paga con CoDi: solicitud de cobro enviada a %s."
+msgstr ""
+
+#: includes/class-paga-con-codi-cobros.php:251
+msgid "Paga con CoDi: se mostró el QR de cobro."
+msgstr ""
+
+#: includes/class-paga-con-codi-cobros.php:284 includes/class-paga-con-codi-cobros.php:288
+msgid "Este pedido ya no se puede pagar con CoDi."
+msgstr ""
+
+#: includes/class-paga-con-codi-cobros.php:295 includes/class-paga-con-codi-formulario.php:137
+#, php-format
+msgid "Pedido %s"
+msgstr ""
+
+#: includes/class-paga-con-codi-cobros.php:320
+msgid "No encontramos ese cobro."
+msgstr ""
+
+#: includes/class-paga-con-codi-cobros.php:405
+msgid "Paga con CoDi: pago confirmado."
+msgstr ""
+
+#: includes/class-paga-con-codi-cobros.php:407
+msgid "Paga con CoDi: el cobro se pagó, pero el monto no coincide con el total del pedido o el pedido ya no esperaba pago. Revísalo."
+msgstr ""
+
+#: includes/class-paga-con-codi-cobros.php:410
+msgid "Paga con CoDi: el pago reportado no coincide con el cobro (monto o pedido). Revísalo antes de entregar."
+msgstr ""
+
+#: includes/class-paga-con-codi-cobros.php:412
+msgid "Paga con CoDi: la solicitud de cobro venció sin pago."
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:110
+msgid "Paga con CoDi: el monto debe ser mayor a 0, hasta 1,000,000 y con máximo dos decimales (por ejemplo monto=\"4850\")."
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:113
+msgid "Paga con CoDi: el concepto es obligatorio y admite máximo 40 caracteres."
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:117
+msgid "Paga con CoDi: faltan datos en Ajustes → Paga con CoDi."
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:171
+msgid "Un momento…"
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:173
+#, php-format
+msgid "Listo. Abre la app de tu banco: te llegó la solicitud de cobro CoDi al celular %s. Acéptala ahí."
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:174
+msgid "Escanea este QR con la app de tu banco (CoDi) y confirma el pago."
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:175
+msgid "Esperando la confirmación de tu banco…"
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:176
+msgid "¡Pago recibido! Gracias."
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:177
+msgid "La solicitud venció sin pago. Puedes intentarlo otra vez."
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:178
+msgid "Recibimos un pago que no coincide con este cobro. El colegio lo revisará y te contactará."
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:181
+msgid "Algo falló. Inténtalo de nuevo en unos minutos."
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:182
+msgid "QR de cobro CoDi"
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:193
+msgid "Cobra:"
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:194
+msgid "Monto:"
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:195
+msgid "Concepto:"
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:198
+msgid "Tu celular (10 dígitos)"
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:201
+msgid "Usamos tu celular solo para mandarte esta solicitud de cobro CoDi. Se guarda enmascarado (solo los dos últimos dígitos)."
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:212
+#, php-format
+msgid "Quiero recibir en la app de mi banco la solicitud de cobro CoDi de %1$s por %2$s, concepto «%3$s»."
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:220
+msgid "Enviar solicitud CoDi"
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:221
+msgid "Prefiero ver el QR"
+msgstr ""
+
+#: includes/class-paga-con-codi-formulario.php:225
+msgid "Cobro con CoDi a través de pey. Paga con CoDi no es un producto oficial de pey ni de Banco de México."
+msgstr ""
+
+#: includes/class-paga-con-codi-pasarela.php:26
+msgid "La familia recibe la solicitud de cobro CoDi en la app de su banco o paga con QR. El dinero cae en la cuenta de pey del colegio. No es un producto oficial de pey ni de Banco de México."
+msgstr ""
+
+#: includes/class-paga-con-codi-pasarela.php:43
+msgid "Activar"
+msgstr ""
+
+#: includes/class-paga-con-codi-pasarela.php:45
+msgid "Activar Paga con CoDi"
+msgstr ""
+
+#: includes/class-paga-con-codi-pasarela.php:49
+msgid "Título"
+msgstr ""
+
+#: includes/class-paga-con-codi-pasarela.php:54
+msgid "Descripción"
+msgstr ""
+
+#: includes/class-paga-con-codi-pasarela.php:56
+msgid "Te llega la solicitud de cobro a la app de tu banco, o pagas con QR. Sin comisión."
+msgstr ""
+
+#: includes/class-paga-con-codi-pasarela.php:82
+msgid "Paga con CoDi: esperando a que la familia pida el cobro."
+msgstr ""
