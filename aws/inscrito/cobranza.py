@@ -5,11 +5,18 @@ WhatsApp. Antes y después, recordatorios. Si la familia paga, la secuencia se d
 reintenta con un cobro NUEVO (nunca reutiliza uno vencido), ofrece QR y liga, y al final avisa al
 colegio para que una persona hable con la familia.
 
+Push solo a quien lo aceptó (Reglas §7.3 b: nada de Mensajes de Cobro no solicitados). Un paso que cobra
+manda push solo si el plan tiene `codiActivo` Y `aceptoCobroCodi` (el sí explícito que la familia da al
+final de la activación; el cobro de prueba pagado no basta). Si falta cualquiera de los dos, ese paso
+manda solo el WhatsApp con el monto y ofrece un QR que se genera cuando la familia lo pide
+(agenda_cobranza.pedir_qr). Si la familia retira el sí, los pasos siguientes ya no mandan push.
+
 Lógica pura: el tablero la llama desde su alarma con `pasos_pendientes(plan, anio, mes, estado, ahora)`.
 Hora: centro de México (UTC-6 todo el año desde 2022, sin horario de verano).
 
 Un plan (`PlanColegiatura`) es un diccionario: familiaId, alumno, celular, montoMXN, diaDePago (1-28),
-descuentoProntoPagoMXN (opcional) y codiActivo.
+descuentoProntoPagoMXN (opcional), codiActivo, aceptoCobroCodi (bool, opcional = False), aceptoEn (unix s del sí)
+y retiroEn (unix s, si retiró el sí).
 """
 
 from __future__ import annotations
@@ -56,11 +63,23 @@ def validar_plan(p: Plan) -> None:
         raise ValueError("descuento fuera de rango")
 
 
+def acepta_push(p: Plan) -> bool:
+    """¿Se le puede mandar push CoDi? Solo con CoDi activo Y el sí explícito de la familia."""
+    return p.get("codiActivo") is True and p.get("aceptoCobroCodi") is True
+
+
+def _medios(p: Plan, medios: tuple[str, ...] | list[str]) -> list[str]:
+    """Sin el sí (o sin CoDi), el push se cambia por el WhatsApp con el monto y un QR a pedido."""
+    if "push" not in medios or acepta_push(p):
+        return list(medios)
+    return ["whatsapp", "qr", *(m for m in medios if m not in ("push", "whatsapp", "qr"))]
+
+
 def calendario_del_mes(p: Plan, anio: int, mes: int) -> list[Paso]:
     validar_plan(p)
     return [
         {"tipo": r["tipo"], "en": instante_cdmx(anio, mes, p["diaDePago"] + r["dia"], r["hora"]),
-         "cobra": r["cobra"], "medios": list(r["medios"])}
+         "cobra": r["cobra"], "medios": _medios(p, r["medios"])}
         for r in SECUENCIA if not r.get("soloSinCodi") or not p["codiActivo"]
     ]
 
@@ -115,7 +134,26 @@ def mensaje_paso(p: Plan, tipo: str, mes: int) -> str:
                                 "este QR por si prefieres escanearlo desde otra app."),
         "ultimo_aviso": (f"Último recordatorio de la colegiatura de {m} de {alumno} ({monto}): solicitud CoDi, QR o "
                          "liga de pago, la que te quede mejor. Si necesitas otra fecha, dímelo aquí y lo veo con el colegio."),
-        "escalar_colegio": (f"Colegiatura de {m} de {alumno} sin pagar tras 5 cobros CoDi y recordatorios. El agente "
-                            "deja de insistir: toca que el colegio hable con la familia."),
+        "escalar_colegio": (f"Colegiatura de {m} de {alumno} sin pagar tras los cobros CoDi y recordatorios del mes. "
+                            "El agente deja de insistir: toca que el colegio hable con la familia."),
     }
+    if not acepta_push(p) and tipo in TEXTOS_SIN_PUSH:
+        return TEXTOS_SIN_PUSH[tipo].format(m=m, alumno=alumno, dia=dia, monto=monto, total=pesos(p["montoMXN"]),
+                                            pronto=pesos(monto_del_paso(p, "cobro_dia")), desc=desc)
     return textos[tipo]
+
+
+# Sin el sí de la familia (o sin CoDi) ningún paso manda push: el WhatsApp lleva el monto y ofrece el QR, que solo
+# se genera si la familia lo pide («QR»).
+TEXTOS_SIN_PUSH = {
+    "aviso_previo": ("Hola 👋 La colegiatura de {m} de {alumno} ({total}) vence el día {dia}.{desc} Si quieres "
+                     "pagarla con CoDi sin comisión, ese día contesta «QR» y te mando el código para escanearlo."),
+    "aviso_vispera": "Mañana vence la colegiatura de {alumno}: {pronto} si la pagas mañana. Si quieres el QR CoDi, contesta «QR».",
+    "cobro_dia": ("Hoy vence la colegiatura de {m} de {alumno}: {monto}. Para pagarla con CoDi sin comisión, "
+                  "contesta «QR» y te mando el código para escanearlo desde la app de tu banco."),
+    "reintento_tarde": ("La colegiatura de {alumno} ({monto}) sigue pendiente; hoy todavía aplica el precio de "
+                        "pronto pago. Contesta «QR» y te mando el código CoDi."),
+    "reintento_siguiente": "La colegiatura de {alumno} sigue pendiente ({monto}). Si quieres el QR CoDi para pagarla, contesta «QR».",
+    "ultimo_aviso": ("Último recordatorio de la colegiatura de {m} de {alumno} ({monto}): contesta «QR» y te mando el "
+                     "código CoDi, o pídeme la liga de pago. Si necesitas otra fecha, dímelo aquí y lo veo con el colegio."),
+}

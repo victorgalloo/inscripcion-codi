@@ -15,7 +15,9 @@ from inscrito.cobranza import (
 )
 
 PLAN = {"familiaId": "fam-demo", "alumno": "Sofía", "celular": "5500000000", "montoMXN": 4850, "diaDePago": 5,
-        "descuentoProntoPagoMXN": 150, "codiActivo": True}
+        "descuentoProntoPagoMXN": 150, "codiActivo": True,
+        # Con CoDi activo Y el sí de la familia, todo igual que antes (Reglas §7.3 b: test_consentimiento.py).
+        "aceptoCobroCodi": True, "aceptoEn": 1_795_190_400}
 
 
 def iso(unix):

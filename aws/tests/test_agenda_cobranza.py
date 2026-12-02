@@ -16,7 +16,9 @@ from inscrito.agenda_cobranza import (
 from inscrito.cobranza import instante_cdmx
 
 PLAN = {"familiaId": "fam-navarro", "alumno": "Sofía", "celular": "5500000042", "montoMXN": 4850, "diaDePago": 5,
-        "descuentoProntoPagoMXN": 150, "codiActivo": True}
+        "descuentoProntoPagoMXN": 150, "codiActivo": True,
+        # Con CoDi activo Y el sí de la familia, todo igual que antes (Reglas §7.3 b: test_consentimiento.py).
+        "aceptoCobroCodi": True, "aceptoEn": 1_795_190_400}
 
 
 class EjecutorFalso:

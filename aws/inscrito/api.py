@@ -9,9 +9,11 @@ mismas rutas y mismo JSON, para que `public/` funcione igual (servido por CloudF
   POST /api/demo/aceptar              SOLO MOCK: la familia «Acepta» en su banco → webhook firmado a /webhooks/codi
   POST /api/demo/vencer               SOLO MOCK: adelanta el reloj del cobro y corre la revisión de vencimiento
   POST /api/demo/colegiaturas         SOLO MOCK: agente de cobranza con familias ficticias
-  POST /api/demo/colegiatura/{avanzar|activar-codi|aceptar}
+  POST /api/demo/colegiatura/{avanzar|activar-codi|consentimiento|qr|aceptar}
   POST /api/activacion                NUEVA (el Worker no la tenía): la familia dice su banco → guía para activar CoDi
-  POST /api/activacion/resultado      NUEVA: mensaje tras el cobro de prueba
+  POST /api/activacion/resultado      NUEVA: mensaje tras el cobro de prueba (si pagó, termina con la pregunta del
+                                      cobro por CoDi: `pregunta: "aceptoCobroCodi"`)
+  POST /api/activacion/consentimiento NUEVA: la respuesta a esa pregunta (sí / no / «ya no quiero el cobro por CoDi»)
   POST /api/activacion/respuesta      NUEVA: lo que contesta la familia → interpretación + siguiente mensaje (Grok
                                       con tope de gasto, o la plantilla de siempre; ver ia/adopcion.py)
   POST /webhooks/codi                 webhook de pey: firma, webhook-id, monto y referencia → concilia, factura y
@@ -48,7 +50,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 from urllib.parse import parse_qs, unquote
 
-from .activacion import mensaje_tras_prueba, responder_banco
+from .activacion import mensaje_tras_prueba, responder_banco, responder_consentimiento
 from .agente import (
     ESCUELA_AGENTE_DEFAULT,
     construir_llms_txt,
@@ -469,7 +471,14 @@ class App:
             resultado = body.get("resultado")
             if resultado not in ("pagado", "rechazado", "vencido"):
                 raise ErrorHttp(400, "resultado debe ser pagado, rechazado o vencido")
-            return respuesta({"mensaje": mensaje_tras_prueba(resultado)})
+            r = {"mensaje": mensaje_tras_prueba(resultado)}
+            # El cobro de prueba pagado no es un sí: el flujo termina preguntando si quiere el cobro por CoDi.
+            return respuesta({**r, "pregunta": "aceptoCobroCodi"} if resultado == "pagado" else r)
+        if ruta == "/api/activacion/consentimiento":
+            texto = body.get("texto")
+            if not isinstance(texto, str):
+                raise ErrorHttp(400, "texto debe ser texto")
+            return respuesta(responder_consentimiento(texto))
         if ruta == "/api/activacion/respuesta":
             texto, banco = body.get("texto"), body.get("banco")
             if texto is not None and not isinstance(texto, str):
@@ -547,7 +556,7 @@ class App:
             return respuesta({"webhook": self.entregar_webhook(evento, origen)})
 
         if ruta.startswith("/api/demo/colegiatura"):
-            r = self._colegiaturas(t, escuela, ruta, str(body.get("colegiaturaId") or ""), origen)
+            r = self._colegiaturas(t, escuela, ruta, str(body.get("colegiaturaId") or ""), origen, body)
             if r is not None:
                 return r
 
@@ -618,7 +627,8 @@ class App:
             r["qrSvg"] = qr_svg(cobro["qrString"])
         return r
 
-    def _colegiaturas(self, t: Tablero, escuela: str, ruta: str, id_: str, origen: str = "") -> dict[str, Any] | None:
+    def _colegiaturas(self, t: Tablero, escuela: str, ruta: str, id_: str, origen: str = "",
+                      body: dict[str, Any] | None = None) -> dict[str, Any] | None:
         if self.env.get("PAGOS_PROVEEDOR") != "mock":
             raise ErrorHttp(403, "solo en modo mock")
         if ruta == "/api/demo/colegiaturas":
@@ -637,6 +647,28 @@ class App:
             if not c:
                 raise ErrorHttp(404, "colegiatura no encontrada")
             return respuesta({"colegiatura": c})
+        if ruta == "/api/demo/colegiatura/consentimiento":
+            # Lo que contesta la familia: «sí» / «no» a la pregunta del final de la activación, o «ya no quiero
+            # el cobro por CoDi» en cualquier momento.
+            texto = (body or {}).get("texto")
+            if not isinstance(texto, str) or not texto.strip():
+                raise ErrorHttp(400, "texto es obligatorio")
+            try:
+                r = t.consentimiento_colegiatura(id_, texto)
+            except ValueError as e:
+                raise ErrorHttp(409, str(e)) from e
+            if r is None:
+                raise ErrorHttp(404, "colegiatura no encontrada")
+            return respuesta(r)
+        if ruta == "/api/demo/colegiatura/qr":
+            # La familia contestó «QR»: se genera ahora (nunca push).
+            try:
+                r = t.qr_colegiatura(id_)
+            except ValueError as e:
+                raise ErrorHttp(409, str(e)) from e
+            if r is None:
+                raise ErrorHttp(404, "colegiatura no encontrada")
+            return respuesta({**r, "qrSvg": qr_svg(r["cobro"]["qrString"])})
         if ruta == "/api/demo/colegiatura/aceptar":
             if not self.env.get("CODI_WEBHOOK_SECRET"):
                 raise ErrorHttp(500, "CODI_WEBHOOK_SECRET no configurado")
@@ -649,7 +681,7 @@ class App:
                 raise ErrorHttp(409, "todavía no hay cobro CoDi de esta colegiatura")
             k = u["cobro"]
             evento = PagosCoDiMock().simular_aceptacion(
-                {"medio": "push", "id": k["id"], "montoMXN": k["montoMXN"], "concepto": k.get("concepto") or "",
+                {"medio": k.get("medio") or "push", "id": k["id"], "montoMXN": k["montoMXN"], "concepto": k.get("concepto") or "",
                  "referencia": k["referencia"]},
                 {"escuelaId": escuela, "colegiaturaId": id_})
             return respuesta({"webhook": self.entregar_webhook(evento, origen)})

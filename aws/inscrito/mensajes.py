@@ -63,6 +63,33 @@ def mensaje_antes_del_cobro(c: dict[str, Any], razon_social: str, zona: str = ZO
     ])
 
 
+# ───────────────────────── consentimiento del cobro por CoDi (Reglas §7.3 b) ─────────────────────────
+# El cobro de prueba pagado NO basta: la colegiatura solo llega como push a quien dijo que sí aquí.
+
+PREGUNTA_COBRO_CODI = (
+    "Una pregunta más: ¿quieres que tu colegiatura de cada mes te llegue aquí como solicitud de cobro CoDi a la "
+    "app de tu banco? Antes de cada una te digo quién cobra, cuánto y por qué concepto, y tú decides si la "
+    "aceptas. Contesta SÍ o NO. Si después cambias de opinión, escribe «ya no quiero el cobro por CoDi»."
+)
+
+CONSENTIMIENTO_SI = (
+    "Listo, anotado. Tu colegiatura te llegará como solicitud CoDi a la app de tu banco, siempre con el aviso "
+    "de quién cobra, cuánto y el concepto. Si cambias de opinión, escribe «ya no quiero el cobro por CoDi»."
+)
+
+CONSENTIMIENTO_NO = (
+    "Va, no te mando solicitudes CoDi. Te aviso el monto de cada colegiatura por aquí y, si quieres pagar con "
+    "CoDi, me pides el QR («QR») y te lo mando."
+)
+
+CONSENTIMIENTO_RETIRO = (
+    "Hecho: ya no te llegan solicitudes CoDi a tu banco. Te sigo avisando el monto por aquí y, si quieres pagar "
+    "con CoDi, me pides el QR («QR»). Si quieres volver a recibirlas, dímelo."
+)
+
+CONSENTIMIENTO_NO_ENTENDI = "¿Quieres recibir la colegiatura como solicitud CoDi a tu banco? Contesta SÍ o NO."
+
+
 # ───────────────────────── factura (agente facturador; se conecta en el hito 2) ─────────────────────────
 
 def fecha(unix_seg: float, zona: str = ZONA_HORARIA) -> str:

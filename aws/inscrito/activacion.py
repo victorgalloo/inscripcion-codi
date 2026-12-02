@@ -15,6 +15,14 @@ import re
 import unicodedata
 from typing import Any
 
+from .mensajes import (
+    CONSENTIMIENTO_NO,
+    CONSENTIMIENTO_NO_ENTENDI,
+    CONSENTIMIENTO_RETIRO,
+    CONSENTIMIENTO_SI,
+    PREGUNTA_COBRO_CODI,
+)
+
 
 def _b(nombre: str, alias: list[str], ayuda: str, estado: str = "paga") -> dict[str, Any]:
     return {"nombre": nombre, "alias": tuple(alias), "estado": estado, "ayuda": ayuda}
@@ -96,6 +104,35 @@ ALTERNATIVA = (
 )
 
 
+_RETIRO = re.compile(r"\b(ya no|no quiero|no me|deja de|dejen de|quita|cancela|baja)\b.*\b(codi|cobro|solicitud|push|banco)\b"
+                     r"|\b(codi|cobro)\b.*\bya no\b")
+_SI = re.compile(r"^(si|sip|claro|va|ok|okay|de acuerdo|acepto|si quiero|si por favor|por favor)\b")
+_NO = re.compile(r"^(no|nop|no gracias|mejor no|prefiero que no)\b")
+
+
+def interpretar_consentimiento(texto: str) -> str | None:
+    """«si», «no», «retira» («ya no quiero el cobro por CoDi») o None si no se entiende. Reglas, sin IA: el sí
+    tiene que ser claro."""
+    t = normalizar(texto)
+    if not t:
+        return None
+    if _RETIRO.search(t):
+        return "retira"
+    if _NO.match(t):
+        return "no"
+    if _SI.match(t):
+        return "si"
+    return None
+
+
+def responder_consentimiento(texto: str) -> dict[str, Any]:
+    """`{consentimiento: si|no|retira|None, acepta: bool|None, mensaje}`. Solo «si» deja `acepta=True`."""
+    c = interpretar_consentimiento(texto)
+    mensaje = {"si": CONSENTIMIENTO_SI, "no": CONSENTIMIENTO_NO, "retira": CONSENTIMIENTO_RETIRO}.get(
+        c or "", CONSENTIMIENTO_NO_ENTENDI)
+    return {"consentimiento": c, "acepta": None if c is None else c == "si", "mensaje": mensaje}
+
+
 def _pesos_cortos(n: float) -> str:
     """es-MX, MXN, mínimo 0 decimales (2 si es menos de un peso), máximo 2: $1 · $0.01 · $1.5 · $4,850."""
     texto = f"{n:,.2f}"
@@ -136,9 +173,10 @@ def responder_banco(texto: str, monto_prueba_mxn: float = 1) -> dict[str, Any]:
 
 
 def mensaje_tras_prueba(resultado: str) -> str:
-    """Respuesta cuando vuelve el resultado del cobro de prueba: «pagado», «rechazado» o «vencido»."""
+    """Respuesta cuando vuelve el resultado del cobro de prueba: «pagado», «rechazado» o «vencido». Si pagó, el
+    flujo termina con la pregunta del cobro por CoDi: el $1 pagado no es un sí a recibir la colegiatura por push."""
     if resultado == "pagado":
         return ("Listo, tu CoDi funciona: sin comisión y te llega la confirmación al instante. "
-                "Ahora sí te mando la inscripción.")
+                "Ahora sí te mando la inscripción.\n\n" + PREGUNTA_COBRO_CODI)
     return ("No se completó el cobro de prueba. Revisa que CoDi esté activo con este mismo celular y te lo "
             "vuelvo a mandar. " + ALTERNATIVA)

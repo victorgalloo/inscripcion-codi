@@ -27,16 +27,20 @@ from collections.abc import Mapping
 from typing import Any, Callable
 
 from .agenda_cobranza import (
+    aceptar_cobro_codi,
     activar_codi,
     avanzar,
     concepto_colegiatura,
     ejecutar,
     marcar_pagada,
     nueva_colegiatura,
+    pedir_qr,
     proxima_alarma_colegiaturas,
     publica,
     resumen,
+    retirar_cobro_codi,
 )
+from .activacion import responder_consentimiento
 from .almacen import ALARMA_PENDIENTE, SK_TABLERO, Tabla
 from .conciliacion import conciliar, nueva_referencia, numero_texto
 from .demo import VIGENCIA_SEGUNDOS, leads_de_ejemplo, planes_de_ejemplo
@@ -49,7 +53,8 @@ from .facturador import (
     facturar_lead,
     sustituir_con_datos_fiscales,
 )
-from .mensajes import pesos
+from .mensajes import mensaje_antes_del_cobro, pesos
+from .modo import beneficiario_segun_modo
 from .pagos.fabrica import crear_pagos
 from .pagos.tipos import validar_politica_cobro
 from .vencimiento import poner_cobro_nuevo, proximo_vencimiento, revisar_vencimiento
@@ -356,31 +361,53 @@ class Tablero:
     # ───────── agente de cobranza (colegiatura del mes) ─────────
 
     def _ejecutor_cobranza(self, t: dict[str, Any], cache: dict[Any, Any]):
-        """Cada paso que cobra manda un push CoDi NUEVO al celular de la familia. `cache` guarda el cobro
-        ya mandado por (colegiatura, paso): si la escritura condicional obliga a repetir, no se manda otro."""
+        """Un paso que cobra manda un push CoDi NUEVO (solo si la familia lo aceptó: lo decide agenda_cobranza),
+        o un QR cuando la familia lo pide. `cache` guarda el cobro ya mandado por (colegiatura, paso, medio): si la
+        escritura condicional obliga a repetir, no se manda otro. El `aviso` (quién cobra, cuánto, concepto,
+        referencia y vigencia) va en el WhatsApp del paso."""
         tablero = self
+        beneficiario = beneficiario_segun_modo(self.env)
+
+        def emitir(c: dict[str, Any], paso: dict[str, Any], monto_mxn: float, medio: str) -> tuple[str, dict[str, Any], str]:
+            # Con pey real el monto y el celular salen de la configuración de prueba: eso se conecta
+            # cuando haya un colegio real. Hoy el agente de cobranza corre en mock.
+            if tablero.env.get("PAGOS_PROVEEDOR") != "mock":
+                raise RuntimeError("el agente de cobranza corre solo en modo mock por ahora")
+            llave = (c["id"], paso["tipo"], medio)
+            if llave not in cache:
+                referencia = nueva_referencia([*t["leads"], *t["contactos"]], tablero.azar,
+                                              [k["referencia"] for x in t["colegiaturas"] for k in x["cobros"]])
+                concepto = concepto_colegiatura(c)
+                solicitud = {"montoMXN": monto_mxn, "concepto": concepto, "referencia": referencia,
+                             "vigenciaSegundos": VIGENCIA_SEGUNDOS,
+                             "metadatos": {"escuelaId": t["escuela"], "colegiaturaId": c["id"]}}
+                validar_politica_cobro(solicitud, monto_mxn, [c["plan"]["alumno"]])
+                pagos = tablero.crear_pagos(tablero.env)
+                cobro = (pagos.crear_cobro_push(c["plan"]["celular"], solicitud) if medio == "push"
+                         else pagos.crear_cobro_qr(solicitud))
+                cache[llave] = (referencia, {**cobro, "medio": medio}, concepto)
+            return cache[llave]
+
+        def aviso(c: dict[str, Any], paso: dict[str, Any], cobro: dict[str, Any]) -> str:
+            # En la demo el reloj de la colegiatura es simulado: la vigencia se cuenta desde ese reloj.
+            if c.get("demo"):
+                cobro = {**cobro, "expiraEn": max(paso["en"], c["reloj"]) + VIGENCIA_SEGUNDOS}
+            return mensaje_antes_del_cobro(cobro, beneficiario)
 
         class Ejecutor:
             def cobrar(self, c: dict[str, Any], paso: dict[str, Any], monto_mxn: float) -> dict[str, Any]:
-                # Con pey real el monto y el celular salen de la configuración de prueba: eso se conecta
-                # cuando haya un colegio real. Hoy el agente de cobranza corre en mock.
-                if tablero.env.get("PAGOS_PROVEEDOR") != "mock":
-                    raise RuntimeError("el agente de cobranza corre solo en modo mock por ahora")
-                llave = (c["id"], paso["tipo"])
-                if llave not in cache:
-                    referencia = nueva_referencia([*t["leads"], *t["contactos"]], tablero.azar,
-                                                  [k["referencia"] for x in t["colegiaturas"] for k in x["cobros"]])
-                    concepto = concepto_colegiatura(c)
-                    solicitud = {"montoMXN": monto_mxn, "concepto": concepto, "referencia": referencia,
-                                 "vigenciaSegundos": VIGENCIA_SEGUNDOS,
-                                 "metadatos": {"escuelaId": t["escuela"], "colegiaturaId": c["id"]}}
-                    validar_politica_cobro(solicitud, monto_mxn, [c["plan"]["alumno"]])
-                    cobro = tablero.crear_pagos(tablero.env).crear_cobro_push(c["plan"]["celular"], solicitud)
-                    cache[llave] = (referencia, cobro, concepto)
-                referencia, cobro, concepto = cache[llave]
+                referencia, cobro, concepto = emitir(c, paso, monto_mxn, "push")
                 tablero._anotar(t, "cobro", f"Agente de cobranza · {paso['tipo']} · push CoDi nuevo a {cobro['celular']} · "
                                             f"{pesos(monto_mxn)} · ref {referencia}", True)
-                return {"referencia": referencia, "id": cobro["transaccionId"], "concepto": concepto}
+                return {"referencia": referencia, "id": cobro["transaccionId"], "concepto": concepto,
+                        "aviso": aviso(c, paso, cobro)}
+
+            def cobrar_qr(self, c: dict[str, Any], paso: dict[str, Any], monto_mxn: float) -> dict[str, Any]:
+                referencia, cobro, concepto = emitir(c, paso, monto_mxn, "qr")
+                tablero._anotar(t, "cobro", f"Agente de cobranza · {paso['tipo']} · la familia pidió el QR CoDi · "
+                                            f"{pesos(monto_mxn)} · ref {referencia} (sin push)", True)
+                return {"referencia": referencia, "id": cobro["id"], "concepto": concepto, "qrString": cobro["qrString"],
+                        "expiraEn": cobro["expiraEn"], "aviso": aviso(c, paso, cobro)}
 
         return Ejecutor()
 
@@ -402,7 +429,8 @@ class Tablero:
         m = c["mensajes"][-1] if c["mensajes"] else None
         quien = c["plan"]["alumno"]
         escalar = tipo == "escalar_colegio"
-        texto = (f"Agente de cobranza · {quien}: sin pago tras 4 cobros CoDi → pasa al colegio" if escalar
+        texto = (f"Agente de cobranza · {quien}: sin pago tras {len(c['cobros'])} cobros CoDi y los recordatorios → "
+                 "pasa al colegio" if escalar
                  else f"WhatsApp a la familia de {quien} ({tipo}): {m['texto'] if m else ''}")
         self._anotar(t, "crm" if escalar else "whatsapp", texto, not escalar)
 
@@ -445,6 +473,51 @@ class Tablero:
             return publica(t["colegiaturas"][i]), True
 
         return self._transaccion(fn)
+
+    def _en_colegiatura(self, id_: str, cambio: Callable[[dict[str, Any], dict[str, Any]], tuple[dict[str, Any], Any]]) -> Any:
+        """Aplica `cambio(t, colegiatura) → (colegiatura nueva, salida)` con escritura condicional. None si no existe."""
+        def fn(t: dict[str, Any]):
+            i = next((k for k, c in enumerate(t["colegiaturas"]) if c["id"] == id_), -1)
+            if i < 0:
+                return None, False
+            nueva, salida = cambio(t, t["colegiaturas"][i])
+            t["colegiaturas"][i] = nueva
+            return salida, True
+
+        return self._transaccion(fn)
+
+    def consentimiento_colegiatura(self, id_: str, texto: str) -> dict[str, Any] | None:
+        """Lo que contesta la familia a la pregunta del cobro por CoDi (o «ya no quiero el cobro por CoDi» en
+        cualquier momento). Solo un «sí» claro con CoDi activo deja `aceptoCobroCodi`; el retiro aplica desde ya."""
+        r = responder_consentimiento(texto)
+        ahora = self.ahora_ms() // 1000
+
+        def cambio(t: dict[str, Any], c: dict[str, Any]):
+            quien = c["plan"]["alumno"]
+            if r["consentimiento"] == "si":
+                if not c["plan"].get("codiActivo"):
+                    raise ValueError("primero hay que activar CoDi")
+                c = aceptar_cobro_codi(c, ahora)
+                self._anotar(t, "crm", f"Consentimiento · la familia de {quien} aceptó recibir la colegiatura por CoDi", True)
+            elif r["consentimiento"] in ("no", "retira"):
+                c = retirar_cobro_codi(c, ahora) if c["plan"].get("aceptoCobroCodi") else c
+                self._anotar(t, "crm", f"Consentimiento · la familia de {quien} no quiere el cobro por CoDi: "
+                                       "sin push, solo mensajes", True)
+            c = {**c, "mensajes": [*c["mensajes"], {"tipo": "consentimiento", "en": c["reloj"], "texto": r["mensaje"],
+                                                    "medios": ["whatsapp"]}]}
+            return c, {"colegiatura": publica(c), **r}
+
+        return self._en_colegiatura(id_, cambio)
+
+    def qr_colegiatura(self, id_: str) -> dict[str, Any] | None:
+        """La familia pidió el QR (contestó «QR»): un QR CoDi nuevo para el último paso que cobra. Nunca push."""
+        cache: dict[Any, Any] = {}
+
+        def cambio(t: dict[str, Any], c: dict[str, Any]):
+            r = pedir_qr(c, self._ejecutor_cobranza(t, cache))
+            return r["colegiatura"], {"colegiatura": publica(r["colegiatura"]), "cobro": r["cobro"]}
+
+        return self._en_colegiatura(id_, cambio)
 
     def ultimo_cobro_colegiatura(self, id_: str) -> dict[str, Any] | None:
         """Demo: el último cobro de la colegiatura (para simular que la familia lo acepta)."""

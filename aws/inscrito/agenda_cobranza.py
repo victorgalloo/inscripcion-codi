@@ -2,7 +2,13 @@
 familia de principio a fin sobre el calendario de cobranza.py.
 
 - `ejecutar(c, ahora, ejecutor)` corre lo que toque «ahora» (la alarma del tablero; en la demo, al
-  adelantar el reloj). Si el paso cobra, el ejecutor manda un Mensaje de Cobro CoDi NUEVO por el API.
+  adelantar el reloj). Si el paso cobra y la familia aceptó el push (`acepta_push`: CoDi activo y su sí), el
+  ejecutor manda un push CoDi NUEVO por el API y el WhatsApp del paso lleva quién cobra, cuánto y el concepto.
+  Si no lo aceptó, el paso no manda push: solo el WhatsApp con el monto.
+- `pedir_qr(c, ejecutor)`: la familia pidió el QR («QR» en el chat; en la demo, el botón): un QR CoDi nuevo
+  para el último paso que cobra. Nunca es push.
+- `aceptar_cobro_codi` / `retirar_cobro_codi`: el sí de la familia al cobro por CoDi (al final de la activación)
+  y su retiro («ya no quiero el cobro por CoDi»). Desde el retiro, cero pushes.
 - `marcar_pagada` concilia el webhook: solo vale si la referencia es de un cobro de ESTA colegiatura y el
   monto coincide; entonces la secuencia se detiene.
 - `resumen` da los números del tablero.
@@ -15,6 +21,7 @@ from __future__ import annotations
 from typing import Any, Protocol
 
 from .cobranza import (
+    acepta_push,
     calendario_del_mes,
     mensaje_paso,
     monto_del_paso,
@@ -28,7 +35,12 @@ Colegiatura = dict[str, Any]
 
 class EjecutorCobranza(Protocol):
     def cobrar(self, c: Colegiatura, paso: dict[str, Any], monto_mxn: float) -> dict[str, Any]:
-        """Manda un Mensaje de Cobro CoDi nuevo y devuelve {referencia, id?, concepto?}."""
+        """Manda un push CoDi nuevo y devuelve {referencia, id?, concepto?, aviso?}. `aviso`: el texto con
+        beneficiario, monto y concepto que va en el WhatsApp del paso (mensajes.mensaje_antes_del_cobro)."""
+        ...
+
+    def cobrar_qr(self, c: Colegiatura, paso: dict[str, Any], monto_mxn: float) -> dict[str, Any]:
+        """Genera un QR CoDi nuevo (sin push) y devuelve {referencia, id, concepto, qrString, aviso}."""
         ...
 
 
@@ -63,12 +75,16 @@ def ejecutar(c: Colegiatura, ahora: int, ejecutor: EjecutorCobranza) -> dict[str
     saltados = [p["tipo"] for p in calendario_del_mes(c["plan"], c["anio"], c["mes"])
                 if p["en"] <= paso["en"] and p["tipo"] not in c["hechos"]]
     cobros = list(c["cobros"])
-    if paso["cobra"]:
+    texto = mensaje_paso(c["plan"], paso["tipo"], c["mes"])
+    # Push solo con CoDi activo y el sí de la familia (calendario_del_mes ya quitó "push" de los medios si falta).
+    if paso["cobra"] and "push" in paso["medios"] and acepta_push(c["plan"]):
         monto = monto_del_paso(c["plan"], paso["tipo"])
         r = ejecutor.cobrar(c, paso, monto)
-        cobros.append({"tipo": paso["tipo"], "montoMXN": monto, "en": reloj, **r})
-    mensaje = {"tipo": paso["tipo"], "en": reloj, "texto": mensaje_paso(c["plan"], paso["tipo"], c["mes"]),
-               "medios": paso["medios"]}
+        aviso = r.pop("aviso", None)
+        cobros.append({"tipo": paso["tipo"], "medio": "push", "montoMXN": monto, "en": reloj, **r})
+        if aviso:
+            texto = f"{texto}\n\n{aviso}"
+    mensaje = {"tipo": paso["tipo"], "en": reloj, "texto": texto, "medios": paso["medios"]}
     return {"colegiatura": {**c, "reloj": reloj, "hechos": [*c["hechos"], *saltados], "cobros": cobros,
                             "mensajes": [*c["mensajes"], mensaje]},
             "paso": paso}
@@ -94,15 +110,58 @@ def marcar_pagada(c: Colegiatura, referencia: str, monto_mxn: float, pagado_en: 
 
 
 def activar_codi(c: Colegiatura) -> Colegiatura:
-    """La familia activó CoDi (agente de adopción): ya no le toca la guía de activación."""
+    """La familia activó CoDi (agente de adopción): ya no le toca la guía de activación. Activarlo NO es
+    aceptar el push: falta su sí (aceptar_cobro_codi)."""
     return {**c, "plan": {**c["plan"], "codiActivo": True}}
+
+
+def aceptar_cobro_codi(c: Colegiatura, en: int) -> Colegiatura:
+    """La familia dijo que sí quiere recibir ahí su colegiatura (pregunta al final de la activación)."""
+    if not c["plan"].get("codiActivo"):
+        raise ValueError("primero hay que activar CoDi")
+    plan = {k: v for k, v in c["plan"].items() if k != "retiroEn"}
+    return {**c, "plan": {**plan, "aceptoCobroCodi": True, "aceptoEn": en}}
+
+
+def retirar_cobro_codi(c: Colegiatura, en: int) -> Colegiatura:
+    """«Ya no quiero el cobro por CoDi»: desde `en`, ningún paso manda push. Se conserva cuándo aceptó."""
+    return {**c, "plan": {**c["plan"], "aceptoCobroCodi": False, "retiroEn": en}}
+
+
+def ultimo_paso_que_cobra(c: Colegiatura) -> dict[str, Any] | None:
+    """El último paso ya hecho que cobra (para el QR a pedido), según el calendario de hoy."""
+    hechos = set(c["hechos"])
+    return next((p for p in reversed(calendario_del_mes(c["plan"], c["anio"], c["mes"]))
+                 if p["cobra"] and p["tipo"] in hechos), None)
+
+
+def pedir_qr(c: Colegiatura, ejecutor: EjecutorCobranza) -> dict[str, Any]:
+    """La familia pidió el QR. Un QR nuevo por paso (si ya pidió el de este paso, se le devuelve el mismo).
+    `{colegiatura, cobro}`; ValueError si ya pagó o todavía no toca cobrar."""
+    if c["pagada"]:
+        raise ValueError("ya está pagada")
+    paso = ultimo_paso_que_cobra(c)
+    if not paso:
+        raise ValueError("todavía no toca cobrar")
+    previo = next((x for x in c["cobros"] if x["tipo"] == paso["tipo"] and x.get("medio") == "qr"), None)
+    if previo:
+        return {"colegiatura": c, "cobro": previo}
+    monto = monto_del_paso(c["plan"], paso["tipo"])
+    r = ejecutor.cobrar_qr(c, paso, monto)
+    aviso = r.pop("aviso", None)
+    cobro = {"tipo": paso["tipo"], "medio": "qr", "montoMXN": monto, "en": c["reloj"], **r}
+    mensajes = c["mensajes"]
+    if aviso:
+        mensajes = [*mensajes, {"tipo": "qr", "en": c["reloj"], "texto": aviso, "medios": ["qr", "whatsapp"]}]
+    return {"colegiatura": {**c, "cobros": [*c["cobros"], cobro], "mensajes": mensajes}, "cobro": cobro}
 
 
 def resumen(cs: list[Colegiatura]) -> dict[str, Any]:
     pagadas = [c for c in cs if c["pagada"]]
     return {
         "familias": len(cs),
-        "conCodi": sum(1 for c in cs if c["plan"]["codiActivo"]),
+        # Las que pueden recibir push: CoDi activo Y aceptaron el cobro por CoDi.
+        "conCodi": sum(1 for c in cs if acepta_push(c["plan"])),
         "pagadas": len(pagadas),
         "pagadasALaPrimera": sum(1 for c in pagadas if c.get("pagadaCon") == "cobro_dia"),
         "cobrosCodi": sum(len(c["cobros"]) for c in cs),

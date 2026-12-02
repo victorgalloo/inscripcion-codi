@@ -49,11 +49,18 @@ def leads_de_ejemplo() -> list[dict[str, Any]]:
     ]
 
 
+# Instante ficticio en que Navarro y Salas dijeron que sí al cobro por CoDi (20-nov-2026 10:00, hora del centro).
+ACEPTO_DEMO = 1_795_190_400
+
+
 def planes_de_ejemplo() -> list[dict[str, Any]]:
-    """Familias ficticias del agente de cobranza. Una sin CoDi, para que entre el agente de adopción."""
+    """Familias ficticias del agente de cobranza. Navarro y Salas tienen CoDi y aceptaron recibir ahí la
+    colegiatura (push). Ibarra no tiene CoDi: entra el agente de adopción y, mientras no active CoDi y diga que sí,
+    solo recibe mensajes (sin push)."""
     base = {"celular": CELULAR_DEMO, "montoMXN": 4850, "diaDePago": 5, "descuentoProntoPagoMXN": 150}
+    acepto = {"codiActivo": True, "aceptoCobroCodi": True, "aceptoEn": ACEPTO_DEMO}
     return [
-        {**base, "familiaId": "fam-navarro", "alumno": "Sofía", "codiActivo": True},
-        {**base, "familiaId": "fam-ibarra", "alumno": "Mateo", "codiActivo": False},
-        {**base, "familiaId": "fam-salas", "alumno": "Lucía", "codiActivo": True, "montoMXN": 5200},
+        {**base, "familiaId": "fam-navarro", "alumno": "Sofía", **acepto},
+        {**base, "familiaId": "fam-ibarra", "alumno": "Mateo", "codiActivo": False, "aceptoCobroCodi": False},
+        {**base, "familiaId": "fam-salas", "alumno": "Lucía", **acepto, "montoMXN": 5200},
     ]
