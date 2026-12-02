@@ -5,11 +5,13 @@ Lambda y API Gateway en Python + DynamoDB). Todo es de pago por uso: nada cobra 
         │  https://<id>.cloudfront.net  (un solo origen: sin CORS)
         ▼
   CloudFront ──── por omisión ────► S3 privado (public/, solo CloudFront lo lee: OAC)
-        │  /api/* · /webhooks/* · /cobros* · /llms.txt · /agente/*   (sin caché; Function: x-host-publico)
+        │  /api/* · /webhooks/* · /cobros* · /llms.txt · /agente/*   (sin caché; Function: x-host-publico;
+        │                                                            encabezado de origen x-inscrito-origen)
         ▼
-  HTTP API ─► Lambda «Api» (Python 3.12, arm64, inscrito.api.handler, capa «Cripto») ─► api.pey.mx · ntfy
+  HTTP API ─► Lambda «Api» (Python 3.12, arm64, inscrito.api.handler, capa «Cripto») ─► api.pey.mx · ntfy · api.x.ai
                        │
                        ├─► DynamoDB (una tabla pk/sk, TTL, recuperación a un punto, índice disperso «alarmas»)
+                       ├─► DynamoDB: item ia#gasto/grok (contador de gasto de Grok, solo GetItem + UpdateItem)
                        └─► Secrets Manager: inscrito/pey (llaves de Inscrito) y paga-con-codi/* (de cada colegio)
 
   EventBridge (cada minuto) ─► Lambda «Alarma» (inscrito.api.alarma): lo que hacía la alarma del Durable
@@ -17,8 +19,10 @@ Lambda y API Gateway en Python + DynamoDB). Todo es de pago por uso: nada cobra 
 
 Contexto (cdk.json o `-c`): `proveedor=pey` para la API real de pey (por omisión `mock`), `montoPrueba=0.01` y
 `beneficiario="…"` para el modo pey; `ntfyTema` / `ntfyBase` para los avisos; `facturacion=http` y
-`facturacionUrl=…` para un proveedor de timbrado (por omisión el simulado). Ningún secreto va en el código: el
-secreto `inscrito/pey` se crea con `webhookSecret` aleatorio y lo demás se carga a mano (ver aws/README.md).
+`facturacionUrl=…` para un proveedor de timbrado (por omisión el simulado); `grokModelo`, `grokUsdMEntrada`,
+`grokUsdMSalida` y `grokTopeUsd` para Grok (modelo, USD por millón de tokens y tope de gasto). Ningún secreto va en
+el código: el secreto `inscrito/pey` se crea con `webhookSecret` aleatorio y lo demás (incluida `grokApiKey`) se
+carga a mano (ver aws/README.md). El secreto de origen de CloudFront (`SecretoOrigen`) se genera en el stack.
 """
 
 import json
@@ -51,6 +55,12 @@ FUERA_DEL_PAQUETE = ["infra", "infra/**", "tests", "tests/**", "capas", "capas/*
                      "*.md", "*.sh", "*.json", ".gitignore", "**/__pycache__", "**/__pycache__/**", "**/*.pyc"]
 # Lo que CloudFront manda a la HTTP API (lo demás sale de S3). /agente/* es la oferta para agentes.
 RUTAS_API = ("/api/*", "/webhooks/*", "/cobros*", "/llms.txt", "/agente/*")
+# Encabezado de origen que CloudFront agrega con un valor secreto: la Lambda solo cree x-host-publico si lo trae.
+# CloudFront reemplaza el que mande el visitante con ese mismo nombre.
+ENCABEZADO_ORIGEN = "x-inscrito-origen"
+# Contexto de CDK → variable de entorno de Grok (los valores por omisión están en inscrito/ia/grok.py).
+CONTEXTO_GROK = (("grokModelo", "GROK_MODELO"), ("grokUsdMEntrada", "GROK_USD_M_ENTRADA"),
+                 ("grokUsdMSalida", "GROK_USD_M_SALIDA"), ("grokTopeUsd", "GROK_TOPE_USD"))
 # El Host que llega a API Gateway es el suyo: la función deja el público en x-host-publico para armar ligas.
 FUNCION_HOST = """function handler(event) {
   var r = event.request;
@@ -103,7 +113,8 @@ class InscritoStack(Stack):
             secret_name="inscrito/pey",
             description="Secretos de Inscrito. webhookSecret (Standard Webhooks; en modo mock firma los webhooks "
                         "simulados) se genera; lo demás se carga a mano: peyApiKey, bankAccountId, celularPrueba, "
-                        "ntfyToken, waFlowPrivateKey, waAppSecret, facturacionApiKey, facturacionWebhookSecret.",
+                        "ntfyToken, waFlowPrivateKey, waAppSecret, facturacionApiKey, facturacionWebhookSecret, "
+                        "grokApiKey.",
             generate_secret_string=secretsmanager.SecretStringGenerator(
                 secret_string_template=json.dumps({k: "" for k in (
                     "peyApiKey", "bankAccountId", "celularPrueba", "ntfyToken", "waFlowPrivateKey", "waAppSecret",
@@ -115,6 +126,16 @@ class InscritoStack(Stack):
             removal_policy=RemovalPolicy.RETAIN,
         )
 
+        # Valor que CloudFront manda en x-inscrito-origen y que la Lambda compara (ORIGEN_SECRETO). Se resuelve al
+        # desplegar (referencia dinámica): no queda en la plantilla ni en el repo.
+        secreto_origen = secretsmanager.Secret(
+            self, "SecretoOrigen",
+            description="Encabezado de origen CloudFront → HTTP API de Inscrito (x-inscrito-origen)",
+            generate_secret_string=secretsmanager.SecretStringGenerator(
+                exclude_punctuation=True, include_space=False, password_length=40),
+        )
+        valor_origen = secreto_origen.secret_value.unsafe_unwrap()
+
         facturacion = self.node.try_get_context("facturacion") or "mock"
         if facturacion not in ("mock", "http"):
             raise ValueError("facturacion debe ser mock o http")
@@ -122,7 +143,7 @@ class InscritoStack(Stack):
                    "FACTURACION_PROVEEDOR": facturacion}
         for contexto, variable in (("montoPrueba", "PEY_MONTO_PRUEBA_MXN"), ("beneficiario", "PEY_BENEFICIARIO"),
                                    ("ntfyTema", "NTFY_TEMA"), ("ntfyBase", "NTFY_BASE"),
-                                   ("facturacionUrl", "FACTURACION_URL")):
+                                   ("facturacionUrl", "FACTURACION_URL"), *CONTEXTO_GROK):
             if self.node.try_get_context(contexto):
                 entorno[variable] = str(self.node.try_get_context(contexto))
         codigo = lambda_.Code.from_asset(str(RAIZ), exclude=FUERA_DEL_PAQUETE)
@@ -156,9 +177,11 @@ class InscritoStack(Stack):
             )
 
         api_fn = funcion("Api", "inscrito.api.handler", 20, [cripto])
+        api_fn.add_environment("ORIGEN_SECRETO", valor_origen)
         alarma_fn = funcion("Alarma", "inscrito.api.alarma", 60)
 
-        # Permisos mínimos: solo las operaciones que usa almacen.py, sin Scan ni escrituras por lote.
+        # Permisos mínimos: solo las operaciones que usa almacen.py, sin Scan ni escrituras por lote. El contador de
+        # gasto de Grok (ia/gasto.py, item ia#gasto) usa GetItem y UpdateItem: ya están aquí, nada más se agrega.
         item = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem"]
         api_fn.add_to_role_policy(iam.PolicyStatement(actions=item, resources=[tabla.table_arn]))
         alarma_fn.add_to_role_policy(iam.PolicyStatement(
@@ -210,6 +233,7 @@ class InscritoStack(Stack):
         origen_api = origins.HttpOrigin(
             Fn.select(2, Fn.split("/", api.api_endpoint)),  # <id>.execute-api.<región>.amazonaws.com
             protocol_policy=cloudfront.OriginProtocolPolicy.HTTPS_ONLY,
+            custom_headers={ENCABEZADO_ORIGEN: valor_origen},
         )
         a_la_api = cloudfront.BehaviorOptions(
             origin=origen_api,

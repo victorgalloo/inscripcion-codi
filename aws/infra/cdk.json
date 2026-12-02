@@ -4,6 +4,10 @@
     "proveedor": "mock",
     "facturacion": "mock",
     "ntfyTema": "inscrito-aws-lcnpkt6l62p0zaol",
-    "ntfyBase": "https://ntfy.sh"
+    "ntfyBase": "https://ntfy.sh",
+    "grokModelo": "grok-4.3",
+    "grokUsdMEntrada": "1.25",
+    "grokUsdMSalida": "2.50",
+    "grokTopeUsd": "25"
   }
 }
