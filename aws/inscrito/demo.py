@@ -27,8 +27,8 @@ CELULAR_DEMO = "0000000042"
 # 30 min: dentro del rango de 30–60 min que usa el proyecto (pey acepta desde 360 s).
 VIGENCIA_SEGUNDOS = 30 * 60
 
-# Contactos ficticios del modo «Cobrar a un contacto» (src/whatsapp-flow.ts). Solo los lista /api/config;
-# el Flow de WhatsApp se porta en el hito 2.
+# Contactos ficticios del modo «Cobrar a un contacto» (whatsapp_flow.py): los lista /api/config y los ofrece
+# la pantalla del Flow.
 CONTACTOS_DEMO = [
     {"id": "mariana", "nombre": "Mariana López (demo)", "celular": "0000000101"},
     {"id": "jorge", "nombre": "Jorge Ramírez (demo)", "celular": "0000000102"},

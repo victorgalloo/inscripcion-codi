@@ -1,0 +1,3 @@
+# Capa «Cripto» de la Lambda de Inscrito: RSA-OAEP y AES-128-GCM del WhatsApp Flow (whatsapp_flow.py).
+# La biblioteca estándar de Python no los trae. La arma infra/stack.py para Python 3.12 · arm64.
+cryptography==51.0.0
