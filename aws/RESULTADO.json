@@ -1,13 +1,14 @@
 {
-  "encargo": "hito-activacion",
+  "encargo": "hito-hallazgos",
   "estado": "hecho",
-  "commit": "ca397c8",
+  "commit": "0e96860",
   "commits": {
-    "A_respaldo_sin_modelo": "88120c8",
-    "B_embudo": "d30b15e",
-    "C_pantalla": "ca397c8"
+    "A_webhook_visto": "fb57c0d",
+    "B_consulta_sin_monto": "4e08120",
+    "C_filtro_mensaje": "6dbfd9f",
+    "D_flow_pey": "0e96860"
   },
-  "pruebas_python": 291,
+  "pruebas_python": 306,
   "pruebas_wordpress": 15,
   "pruebas_ts": 130,
   "recursos_cdk": 43,
@@ -50,19 +51,19 @@
     "GET /* (public/ desde S3 por CloudFront)"
   ],
   "resumen": [
-    "✓ A: el respaldo sin modelo distingue duda (seguridad, costo, qué es, datos), atorado (con paso 1-4) y «no quiero» por palabras y contesta con su plantilla; «ya no quiero» ya no vuelve a preguntar el banco",
-    "✓ B: embudo por familia en el tablero (contactada → activando → registrada → primer_cobro, y no_quiere) con transiciones del código, papel de campaña/seguimiento/soporte y enlace con los planes de Colegiaturas",
-    "✓ C: pestaña «Adopción» (primera y la que abre) con embudo, gasto de IA, familias, conversación, qué entendió el agente, quién escribió y qué agente",
-    "✕ Dos pruebas de e7d45f5 cambiaron sus aserciones exactas (pedían SIN_BANCO para «¿es seguro?», «ya no quiero» y «no me sale», que ahora tienen plantilla); el invariante de e7d45f5 sigue probado",
-    "✕ No hay liga de pago alterna real en el código: «no quiere» la ofrece en palabras, como ALTERNATIVA",
+    "✓ A: el webhook-id se guarda solo con conciliado, duplicado o no_coincide; un aviso sin cobro (o con la referencia de un cobro de colegiatura aún sin guardar) se concilia en el reintento de pey",
+    "✓ B: consultar el apartado con PAGADO sin monto de pey → NaN → revisión; la referencia sale de metadata.numRef cuando viene (consulta y vencimiento)",
+    "✓ C: mensaje_seguro normaliza con NFKC y frena 2+ dígitos, cualquier palabra.tld pegada y «/» pegada a letras; el punto final con espacio pasa",
+    "✓ D: Flow en modo pey solo con celularPrueba y hasta PEY_MONTO_PRUEBA_MXN; lo demás es error de formulario sin llamar a pey",
+    "✕ En colegiaturas, un aviso con referencia ajena repetido se vuelve a evaluar y anotar en la bitácora (antes salía duplicado); nunca concilia por eso",
+    "✕ Si pey no manda metadata.numRef se usa la referencia del cobro local (el cobro se buscó en pey por su id); el monto sí es obligatorio",
+    "✕ El Worker (src/) no se tocó: sigue con los cuatro defectos",
     "✕ Nada desplegado: la demo publicada no cambia hasta que alguien despliegue",
-    "→ Revisar la pestaña a mano tras desplegar (ver aws/README.md#adopción) y decidir si «márcame» merece intención propia"
+    "→ docs/hackaton/revision-grok.md con los cuatro hallados → cerrados; lo que quedó fuera, como «conocido» en aws/README.md"
   ],
   "pendientes": [
-    "Desplegar Inscrito (cdk deploy) tras revisión para publicar la pestaña Adopción y las rutas /api/demo/adopcion/*",
-    "El Worker (src/) no tiene el embudo: en Cloudflare la pestaña no aparece",
-    "Sin llave de Grok: todo lo que se ve es el camino de plantillas; el camino con Grok solo está probado con transporte falso",
-    "Liga de pago alterna real (hoy se ofrece en palabras)",
+    "Desplegar Inscrito (cdk deploy) tras revisión para publicar los hitos activación y hallazgos",
+    "Conocido y fuera: /api/demo/* sin autorizador en modo simulado (a propósito), contador de Grok sin techo en el ajuste, alarma con el secreto completo",
     "Los pendientes de los hitos anteriores siguen: grokApiKey, WhatsApp real, proveedor de timbrado real, desplegar PagaConCodi"
   ],
   "bloqueos": [
@@ -73,13 +74,15 @@
     }
   ],
   "evidencia": [
-    "commit 88120c8",
-    "commit d30b15e",
-    "commit ca397c8",
-    "aws/inscrito/embudo.py",
-    "aws/tests/test_respaldo_reglas.py",
-    "aws/tests/test_embudo.py",
-    "public/adopcion.js",
-    "aws/README.md#adopción"
+    "commit fb57c0d",
+    "commit 4e08120",
+    "commit 6dbfd9f",
+    "commit 0e96860",
+    "aws/tests/test_hallazgo_webhook_visto.py",
+    "aws/tests/test_hallazgo_consulta_sin_monto.py",
+    "aws/tests/test_hallazgo_filtro_mensaje.py",
+    "aws/tests/test_hallazgo_flow_pey.py",
+    "docs/hackaton/revision-grok.md",
+    "aws/README.md#qué-cambió-respecto-al-worker-y-por-qué"
   ]
 }

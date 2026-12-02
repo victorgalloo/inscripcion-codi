@@ -115,13 +115,18 @@ WhatsApp Flow cifran de verdad con una llave RSA de prueba generada al correr.
 | — (reglas) | separación de `wordpress/` | — | test_separable: 2 |
 | — (activación) | `ia/adopcion.py` (reglas sin modelo) · `mensajes.py` | — | test_respaldo_reglas: 22 |
 | — (activación) | `embudo.py` · `tablero.py` · `api.py` | — | test_embudo: 29 |
-| **Total** | | **130** | **291** |
+| — (hallazgos A) | `tablero.py` · `agenda_cobranza.py` | — | test_hallazgo_webhook_visto: 4 |
+| — (hallazgos B) | `agente.py` · `vencimiento.py` · `pagos/pey.py` | — | test_hallazgo_consulta_sin_monto: 3 |
+| — (hallazgos C) | `ia/adopcion.py` (`mensaje_seguro`) | — | test_hallazgo_filtro_mensaje: 4 |
+| — (hallazgos D) | `api.py` · `whatsapp_flow.py` | — | test_hallazgo_flow_pey: 4 |
+| **Total** | | **130** | **306** |
 
 Paridad: cada caso de los 15 archivos de `test/` está traducido con los mismos datos y las mismas
 expectativas (130 de 130). Donde el TS usa datos de una persona real (el titular de la CLABE de pruebas de
-pey), la prueba Python usa un nombre ficticio. Las 161 pruebas de más cubren lo que en el TS no tenía prueba:
+pey), la prueba Python usa un nombre ficticio. Las 176 pruebas de más cubren lo que en el TS no tenía prueba:
 el QR, el tablero sobre DynamoDB (escrituras simultáneas, alarma, TTL), la Lambda de punta a punta, Grok, el
-consentimiento del push, el aviso de privacidad, la separación del plugin y el embudo de adopción. Los planes de prueba de cobranza y
+consentimiento del push, el aviso de privacidad, la separación del plugin, el embudo de adopción y los cuatro
+hallazgos de la revisión de Grok Build. Los planes de prueba de cobranza y
 agenda llevan ahora `aceptoCobroCodi: true` (con CoDi activo y el sí, todo igual que en el TS).
 Los datos viajan como diccionarios con las mismas llaves del TypeScript (`montoMXN`, `expiraEn`, `factura`…),
 así el JSON de la Lambda es el mismo que el del Worker.
@@ -194,6 +199,15 @@ corto de `app.js`, y `colegiaturas.js`) y, en el hito «activación», con solo 
   Secrets Manager (`inscrito/pey`) leído al primer uso. Una llave vacía cuenta como no configurada.
 - **QR.** Python no trae generador de QR: `qr.py` porta el algoritmo de `qrcode-generator` (MIT) byte por byte.
 - **Un pago reportado sin monto ya no se concilia** (va a revisión). Decisión tomada en el hito 1; el TS no cambió.
+  Desde el hito «hallazgos» vale también al consultar el apartado (`GET /api/agente/apartar/{token}`): sin
+  `amount` de pey, `NaN` y revisión; la referencia sale de `metadata.numRef` de pey cuando viene.
+- **Un aviso de pago sin cobro no queda «visto»** (hito «hallazgos»). El `webhook-id` se guarda solo si el pago
+  concilia, se repite o no coincide; si no encontró su cobro (llegó antes de que quedara guardado), el reintento de
+  pey con el mismo `webhook-id` vuelve a conciliar. En colegiaturas, una referencia que aún no está entre los
+  cobros de la colegiatura cuenta igual. El Worker (`src/`) sigue con el comportamiento anterior.
+- **El Flow en modo pey solo cobra al celular de prueba** (`celularPrueba`) **y hasta el monto de prueba**
+  (`PEY_MONTO_PRUEBA_MXN`), elegido de la lista o escrito. Cualquier otro celular o monto, o sin los dos
+  configurados, es error de formulario y no se llama a pey. En mock sigue la regla de números `0000…`.
 - **El plugin de WordPress ya no vive aquí** (Reglas §15.4 y §15.8: si gana el bounty se cede a pey). Su backend
   está en [`wordpress/aws/`](../wordpress/README.md), con su propio cliente de pey, su tabla y su stack
   `PagaConCodi`. `tests/test_separable.py` falla si algo de `aws/` importa código de `wordpress/`.
@@ -339,6 +353,15 @@ no cobra en reposo: solo cuando una familia contesta y hay llave, con el tope de
 - **Grok con la llave real:** todo se probó con un transporte falso (ver [Grok](#grok), «Probarlo con la llave
   real»).
 
+**Conocido y fuera del hito «hallazgos»** (salió en la revisión de Grok Build del 1-dic; no se arregla aquí):
+
+- `/api/demo/*` y la HTTP API sin autorizador en modo simulado: es la demo pública, a propósito. Quien conozca un
+  id de escuela puede marcar pagado un lead de esa demo con `POST /api/demo/aceptar` (en modo pey responde 403).
+- El contador de Grok puede pasarse del tope por lo que una llamada cueste arriba de su reserva (el ajuste a lo
+  real es un `ADD` sin techo y la reserva supone 4,000 tokens de salida).
+- La Lambda de la alarma lee el secreto `inscrito/pey` completo (también la llave del Flow y la de Grok, que no
+  usa). Se parte el secreto cuando haya modo real.
+
 ## Adopción
 
 La métrica que manda es **familias registradas en CoDi**. Cobranza y factura son lo que pasa «ya registrados».
@@ -422,12 +445,16 @@ intento. Modelo y precios por entorno, desde el contexto de CDK (`infra/cdk.json
 (`grok-4.3`), `grokUsdMEntrada` → `GROK_USD_M_ENTRADA` (1.25 USD por millón), `grokUsdMSalida` →
 `GROK_USD_M_SALIDA` (2.50), `grokTopeUsd` → `GROK_TOPE_USD` (25). Un precio inválido apaga la IA.
 
-**Qué nunca hace** (cada regla con su prueba en `tests/test_ia_adopcion.py` y `tests/test_ia_gasto.py`):
+**Qué nunca hace** (cada regla con su prueba en `tests/test_ia_adopcion.py`, `tests/test_hallazgo_filtro_mensaje.py`
+y `tests/test_ia_gasto.py`):
 
 - Montos, CLABE, folios, ligas, teléfonos y nombres no salen del modelo. Escribe `{monto}`, `{liga}` y
-  `{colegio}` y el código los llena (`{monto}` solo si hay cobro de prueba). Si el mensaje trae `$`, una cifra
-  con moneda («pesos», «MXN»…), una URL o dominio, un correo, 6 o más dígitos (aunque vayan con espacios o
-  guiones), un marcador que no le toca o llaves sueltas, se descarta y va la plantilla.
+  `{colegio}` y el código los llena (`{monto}` solo si hay cobro de prueba). El mensaje se normaliza con NFKC
+  (un `＄` o `１５０` de ancho completo cuenta como `$` o `150`) y se descarta, y va la plantilla, si trae `$`, una
+  moneda («pesos», «MXN»…), una URL, cualquier `palabra.tld` con TLD de 2 o más letras pegado al punto
+  (`bit.ly`, `wa.me`, `app.Luego`; el punto final de una frase seguido de espacio sí pasa), una `/` pegada a
+  letras o dígitos, un correo, 2 o más dígitos seguidos (aunque vayan con espacio, coma, punto o guion; los pasos
+  se dicen «primero», «luego» o con un dígito suelto), un marcador que no le toca o llaves sueltas.
 - No recibe datos personales: del texto de la familia se enmascaran ligas, correos y 4 o más dígitos (también
   separados) antes de mandarlo, y nunca van nombre, celular, CLABE ni el nombre del colegio. Si la familia escribe
   su propio nombre en letras, ese sí viaja (no hay forma fiable de detectarlo).
