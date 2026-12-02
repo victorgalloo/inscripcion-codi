@@ -42,16 +42,40 @@ async function api(ruta, cuerpo) {
 const leerEquipo = () => api(`/api/equipo?escuela=${encodeURIComponent(escuela)}`);
 const leerTablero = () => api(`/api/tablero?escuela=${encodeURIComponent(escuela)}`);
 
-// ── Horas (hora del centro de México) ──
+// ── Horas (hora del centro de México): sin segundos; las de hoy solo la hora, las de otro día con su fecha ──
+const diaDe = (ms) => new Date(ms).toLocaleDateString("es-MX", { timeZone: ZONA });
+const esHoy = (ms) => diaDe(ms) === diaDe(Date.now());
+const fechaCorta = (ms) => new Date(ms).toLocaleDateString("es-MX", { timeZone: ZONA, day: "numeric", month: "short" }).replace(".", "");
 function hora(ms) {
   if (typeof ms !== "number") return SIN_DATO;
-  const d = new Date(ms);
-  const dia = (x) => x.toLocaleDateString("es-MX", { timeZone: ZONA });
-  const hh = d.toLocaleTimeString("es-MX", { timeZone: ZONA, hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  return dia(d) === dia(new Date()) ? hh : `${d.toLocaleDateString("es-MX", { timeZone: ZONA, day: "numeric", month: "short" })} ${hh}`;
+  const hh = new Date(ms).toLocaleTimeString("es-MX", { timeZone: ZONA, hour: "numeric", minute: "2-digit" })
+    .replace(/\s*([ap])\.\s?m\./i, (_, x) => ` ${x.toLowerCase()}. m.`);
+  return esHoy(ms) ? hh : `${fechaCorta(ms)}, ${hh}`;
+}
+// La línea que separa los días en una lista de hechos.
+function nombreDia(ms) {
+  if (esHoy(ms)) return "Hoy";
+  if (diaDe(ms) === diaDe(Date.now() - 86400000)) return "Ayer";
+  const t = new Date(ms).toLocaleDateString("es-MX", { timeZone: ZONA, weekday: "long", day: "numeric", month: "short" }).replace(".", "");
+  return t[0].toUpperCase() + t.slice(1);
+}
+// Hace cuánto, contra la hora en que la API armó la respuesta (así no depende del reloj de este equipo).
+function haceCuanto(ms, ahora) {
+  const s = Math.max(0, Math.round((ahora - ms) / 1000));
+  if (s < 60) return `Hace ${s} s`;
+  if (s < 3600) return `Hace ${Math.floor(s / 60)} min`;
+  if (s < 86400) return `Hace ${Math.floor(s / 3600)} h`;
+  const d = Math.floor(s / 86400);
+  return d === 1 ? "Hace 1 día" : `Hace ${d} días`;
 }
 const num = (n) => (typeof n === "number" ? String(n) : SIN_DATO);
 const familiasTexto = (n) => (n === 1 ? "1 familia" : `${n} familias`);
+// Concordancia: «1 no quiere CoDi», «2 no quieren CoDi».
+const cuantas = (n, uno, varios) => (typeof n === "number" ? `<b>${n}</b> ${n === 1 ? uno : varios}` : `<b>${SIN_DATO}</b> ${varios}`);
+// En minúscula tras «Hace 20 s:», salvo que empiece con el nombre de una familia («Familia Navarro: …»).
+const minuscula = (t) => (t && !/^Familia /.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
+// Rótulo corto del estado para la barra (una línea por agente); el nombre de la columna no cambia.
+const CORTO = { trabajando: "Trabaja", esperando: "Espera", atorado: "Atorado", necesita_persona: "Al colegio" };
 
 // ── Estado de la página ──
 let ultimo = null;
@@ -62,7 +86,24 @@ const dibujado = {}; // lo último que se pintó en cada zona: así no se redibu
 function pintar(zona, html) {
   if (dibujado[zona] === html) return;
   dibujado[zona] = html;
-  $(zona).innerHTML = html;
+  const caja = $(zona);
+  // Si el foco de teclado estaba en una tarjeta o un agente de esta zona, vuelve a la misma tras redibujar.
+  const activo = document.activeElement;
+  const enfocado = caja.contains(activo) && activo.dataset.agente ? activo.dataset.agente : null;
+  caja.innerHTML = html;
+  if (enfocado) caja.querySelector(`[data-agente="${CSS.escape(enfocado)}"]`)?.focus({ preventScroll: true });
+}
+
+// Lista de hechos con una línea por día cuando el día cambia.
+function listaHechos(hs, quien) {
+  let dia = null;
+  return hs.map((h) => {
+    const d = typeof h.en === "number" ? diaDe(h.en) : null;
+    const linea = d && d !== dia ? `<li class="dia">${esc(nombreDia(h.en))}</li>` : "";
+    if (d) dia = d;
+    return linea + `<li class="${h.ok ? "" : "mal"}"><span class="hora">${esc(hora(h.en))}</span>` +
+      `<span class="quien">${esc(quien(h))}</span><span class="texto">${esc(h.texto)}</span></li>`;
+  }).join("");
 }
 
 const ETAPAS = [
@@ -83,22 +124,40 @@ function dibujarArriba(e) {
   cifra.textContent = typeof r.de === "number" ? `${r.n} de ${r.de}` : SIN_DATO;
   cifra.classList.toggle("verde", typeof r.de === "number" && r.n > 0);
   const m = e.embudo || {};
-  const partes = [
-    `<b>${num(m.contactadas)}</b> contactadas`, `<b>${num(m.activando)}</b> activando`,
-    `<b>${num(m.registradas)}</b> registradas`, `<b>${num(m.primerCobro)}</b> con primer cobro`,
+  // Cada paso es un bloque que no se parte: el renglón solo se corta entre pasos.
+  const pasos = [
+    cuantas(m.contactadas, "contactada", "contactadas"), `→ ${cuantas(m.activando, "activando", "activando")}`,
+    `→ ${cuantas(m.registradas, "registrada", "registradas")}`, `→ ${cuantas(m.primerCobro, "con primer cobro", "con primer cobro")}`,
   ];
-  let linea = partes.join(" → ");
-  if (typeof m.facturadas === "number" && m.facturadas > 0) linea += ` · <b>${m.facturadas}</b> facturadas`;
-  if (typeof m.noQuieren === "number" && m.noQuieren > 0) linea += ` · <b>${m.noQuieren}</b> no quieren CoDi`;
-  pintar("#embudo", `${linea} <span class="rotulo">(acumulado)</span>`);
+  if (typeof m.facturadas === "number" && m.facturadas > 0) pasos.push(`· ${cuantas(m.facturadas, "facturada", "facturadas")}`);
+  if (typeof m.noQuieren === "number" && m.noQuieren > 0) pasos.push(`· ${cuantas(m.noQuieren, "no quiere CoDi", "no quieren CoDi")}`);
+  pintar("#embudo", `<span class="acumulado">Acumulado:</span>` + pasos.map((p) => `<span>${p}</span>`).join(""));
 }
 
 function dibujarLista(e) {
   pintar("#lista-agentes", e.agentes.map((a) => {
     const col = e.columnas.find((c) => c.id === a.estado);
     return `<li><button type="button" data-agente="${esc(a.id)}" aria-current="${a.id === elegido && vista === "ficha"}">` +
-      `<span>${esc(a.nombre)}</span><span class="rotulo">${esc(col ? col.nombre : SIN_DATO)}</span></button></li>`;
+      `<span>${esc(a.nombre)}</span><span class="corto" title="${esc(col ? col.nombre : SIN_DATO)}">` +
+      `${esc(CORTO[a.estado] || (col ? col.nombre : SIN_DATO))}</span></button></li>`;
   }).join(""));
+}
+
+// Una columna: título y cuenta juntos, debajo la nota; la que tiene tarjetas crece según cuántas trae.
+function columna(atributos, nombre, n, nota, tarjetas) {
+  const crece = n ? ` style="flex-grow: ${Math.min(n, 3)}"` : "";
+  return `<section class="columna${n ? "" : " sin"}" ${atributos} aria-label="${esc(nombre)}"${crece}>` +
+    `<header><h3>${esc(nombre)}</h3><span class="cuenta">${n}</span></header>` + nota +
+    (n ? `<div class="tarjetas">${tarjetas}</div>` : "") + `</section>`;
+}
+
+// El pie de la tarjeta: sus familias; si no trae, lo último que hizo y hace cuánto (de sus `hechos`).
+function pieDe(a, ahora) {
+  const hoy = `${num(a.cuenta)} hoy`;
+  if (a.familias.length) return `${familiasTexto(a.familias.length)} · ${hoy}`;
+  const h = a.hechos[0];
+  if (!h || typeof h.en !== "number") return `Sin familias · ${hoy}`;
+  return `${haceCuanto(h.en, typeof ahora === "number" ? ahora : Date.now())}: ${minuscula(h.texto)}`;
 }
 
 function dibujarAgentes(e) {
@@ -106,12 +165,9 @@ function dibujarAgentes(e) {
     const suyos = e.agentes.filter((a) => a.estado === c.id);
     const tarjetas = suyos.map((a) =>
       `<button type="button" class="tarjeta ${claseDe(a.estado)}" data-agente="${esc(a.id)}" data-columna="${esc(c.id)}">` +
-      `<h4>${esc(a.nombre)}</h4><p>${esc(a.papel)}</p><p class="ahora">${esc(a.ahora ?? SIN_DATO)}</p>` +
-      `<span class="rotulo">${familiasTexto(a.familias.length)} · ${num(a.cuenta)} hoy</span></button>`).join("");
-    return `<section class="columna" data-columna="${esc(c.id)}" aria-label="${esc(c.nombre)}">` +
-      `<header><h3>${esc(c.nombre)}</h3><span class="rotulo">${suyos.length}</span></header>` +
-      (tarjetas || `<p class="vacia">Nadie aquí</p>`) +
-      `<p class="regla">${esc(c.regla)}</p></section>`;
+      `<h4>${esc(a.nombre)}</h4><p class="papel">${esc(a.papel)}</p><p class="ahora">${esc(a.ahora ?? SIN_DATO)}</p>` +
+      `<span class="pie">${esc(pieDe(a, e.generadoEn))}</span></button>`).join("");
+    return columna(`data-columna="${esc(c.id)}"`, c.nombre, suyos.length, `<p class="regla">${esc(c.regla)}</p>`, tarjetas);
   }).join(""));
 }
 
@@ -123,11 +179,9 @@ function dibujarFamilias(e) {
       const quien = f.agenteNombre ? `La trae: ${esc(f.agenteNombre)}` : "Ningún agente la trae ahora";
       const marca = id === "registrada" || id === "primer_cobro" ? `<span class="marca-hecho">✓ ${esc(f.paso)}</span>` : `<p>${esc(f.paso)}</p>`;
       return `<article class="tarjeta ${clase}" data-familia="${esc(f.id)}"><h4>${esc(f.familia)}</h4>${marca}` +
-        `<span class="rotulo">${quien}</span><p>${esc(f.siguiente ?? SIN_DATO)}</p></article>`;
+        `<span class="pie">${quien}</span><p>${esc(f.siguiente ?? SIN_DATO)}</p></article>`;
     }).join("");
-    return `<section class="columna" data-etapa="${id}" aria-label="${nombre}">` +
-      `<header><h3>${nombre}</h3><span class="rotulo">${suyas.length}</span></header>` +
-      (tarjetas || `<p class="vacia">Ninguna familia</p>`) + `</section>`;
+    return columna(`data-etapa="${id}"`, nombre, suyas.length, suyas.length ? "" : `<p class="vacia">Ninguna familia</p>`, tarjetas);
   }).join(""));
   const no = e.familias.filter((f) => f.etapa === "no_quiere");
   pintar("#no-quieren", no.length ? `<strong>No quieren CoDi:</strong> ${no.map((f) => esc(f.familia)).join(", ")}. ` +
@@ -149,8 +203,7 @@ function dibujarFicha(e) {
       `<h4>${esc(f.familia)}</h4><p>${esc(f.paso)}</p><p>${esc(f.siguiente ?? SIN_DATO)}</p></li>`).join("")}</ul>`
     : `<p class="vacia">No trae familias ahora.</p>`;
   const hechos = a.hechos.length
-    ? `<ol class="hechos">${a.hechos.map((h) => `<li class="${h.ok ? "" : "mal"}"><span class="hora">${esc(hora(h.en))}</span>` +
-      `<span class="quien">${h.ok ? "hecho" : "salió mal"}</span><span class="texto">${esc(h.texto)}</span></li>`).join("")}</ol>`
+    ? `<ol class="hechos">${listaHechos(a.hechos, (h) => (h.ok ? "hecho" : "salió mal"))}</ol>`
     : `<p class="vacia">Todavía no hace nada en este colegio.</p>`;
   pintar("#ficha", `<header><p class="rotulo">${esc(col ? col.nombre : SIN_DATO)} · ${num(a.cuenta)} hoy</p>` +
     `<h2>${esc(a.nombre)}</h2></header><p>${esc(a.papel)}</p>` +
@@ -161,8 +214,7 @@ function dibujarFicha(e) {
 
 function dibujarActividad(e) {
   pintar("#actividad", e.actividad.length
-    ? e.actividad.slice(0, MAX_ACTIVIDAD).map((h) => `<li class="${h.ok ? "" : "mal"}"><span class="hora">${esc(hora(h.en))}</span>` +
-      `<span class="quien">${esc(h.agenteNombre || "Inscrito")}</span><span class="texto">${esc(h.texto)}</span></li>`).join("")
+    ? listaHechos(e.actividad.slice(0, MAX_ACTIVIDAD), (h) => h.agenteNombre || "Inscrito")
     : `<li><span class="texto">Todavía no pasa nada en este colegio.</span></li>`);
 }
 
@@ -201,12 +253,20 @@ async function refrescar() {
   try {
     dibujar(await leerEquipo());
   } catch (err) {
-    $("#demo-estado").textContent = `No se pudo leer el equipo: ${err.message}`;
+    decir(`No se pudo leer el equipo: ${err.message}`);
   }
 }
 
 // ── Botones de demostración (rutas de demo que ya existen) ──
-const decir = (t) => { $("#demo-estado").textContent = t; };
+// El aviso bajo los botones: con ✓ verde si la acción salió bien.
+function decir(t, ok = false) {
+  const p = $("#demo-estado");
+  p.textContent = t;
+  p.classList.toggle("ok", ok);
+}
+
+// Lo que regresa una acción: el texto de lo que pasó, o `nada(…)` si no había a quién moverle algo.
+const nada = (texto) => ({ texto, ok: false });
 
 const acciones = {
   // La primera familia contactada que no ha contestado dice su banco; si no queda, una atorada dice que ya pudo.
@@ -216,7 +276,7 @@ const acciones = {
     const sinContestar = familias.find((f) => f.etapa === "contactada" && f.agente === "campana");
     const atorada = familias.find((f) => f.etapa === "activando" && f.pasoAtorado);
     const [f, texto] = sinContestar ? [sinContestar, "Tengo BBVA"] : atorada ? [atorada, "Listo, ya lo activé"] : [];
-    if (!f) return "Ya contestaron todas las familias de la campaña.";
+    if (!f) return nada("Ya contestaron todas las familias de la campaña.");
     await api("/api/demo/adopcion/respuesta", { familiaId: f.familiaId, texto });
     return `${f.familia} escribió: «${texto}».`;
   },
@@ -226,7 +286,7 @@ const acciones = {
     const familias = adopcion.familias;
     const f = familias.find((x) => x.etapa === "activando" && !x.pasoAtorado && x.agente === "seguimiento") ||
       familias.find((x) => x.etapa === "contactada");
-    if (!f) return "No hay una familia activando CoDi que se pueda atorar.";
+    if (!f) return nada("No hay una familia activando CoDi que se pueda atorar.");
     const texto = "No me aparece la opción de CoDi en la app";
     await api("/api/demo/adopcion/respuesta", { familiaId: f.familiaId, texto });
     return `${f.familia} escribió: «${texto}».`;
@@ -237,7 +297,7 @@ const acciones = {
     const pendientes = colegiaturas.filter((c) => !c.pagada && !c.hechos.includes("escalar_colegio"));
     const conSi = pendientes.find((c) => c.plan.codiActivo && c.plan.aceptoCobroCodi && !c.cobros.length);
     const c = conSi || pendientes[0];
-    if (!c) return "Las colegiaturas del mes ya se pagaron o pasaron al colegio.";
+    if (!c) return nada("Las colegiaturas del mes ya se pagaron o pasaron al colegio.");
     const antes = c.cobros.length;
     let r = null;
     for (let i = 0; i < 8; i++) {
@@ -265,20 +325,26 @@ const acciones = {
       await api("/api/demo/aceptar", { leadId: l.id });
       return `${l.familia} aceptó el cobro CoDi de su inscripción.`;
     }
-    return "Ningún cobro CoDi espera pago. Prueba «Una familia contesta» o «Llega el día de la colegiatura».";
+    return nada("Ningún cobro CoDi espera pago. Prueba «Una familia contesta» o «Llega el día de la colegiatura».");
   },
 };
 
 for (const [id, fn] of Object.entries(acciones)) {
   const b = $(`#btn-${id}`);
-  b.onclick = async () => {
-    b.disabled = true;
+  // Mientras trabaja queda «ocupado» (aria-disabled, no disabled: así el foco de teclado no se pierde). Al terminar,
+  // si se tocó con el ratón o el dedo, suelta el foco para que no se quede marcado; con teclado el foco se queda.
+  b.onclick = async (ev) => {
+    if (b.getAttribute("aria-disabled") === "true") return;
+    b.setAttribute("aria-disabled", "true");
     try {
-      decir(await fn());
+      const r = await fn();
+      if (typeof r === "string") decir(r, true);
+      else decir(r.texto, r.ok);
     } catch (err) {
       decir(`No se pudo: ${err.message}`);
     } finally {
-      b.disabled = false;
+      b.removeAttribute("aria-disabled");
+      if (ev.detail > 0) b.blur();
       await refrescar();
     }
   };
