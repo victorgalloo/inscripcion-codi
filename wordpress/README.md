@@ -57,8 +57,9 @@ plugin/paga-con-codi/    el plugin PHP (lo que va en el zip)
   assets/                JS sin compilar (pantalla, bloque, pasarela en bloques), CSS mínimo, qrcode-generator
   languages/             paga-con-codi.pot (para traducir)
   readme.txt · uninstall.php
-plugin/tests/            pruebas de PHP sin WordPress: dobles mínimos (bootstrap.php) y 36 pruebas
+plugin/tests/            pruebas de PHP sin WordPress: dobles mínimos (bootstrap.php) y 38 pruebas
 plugin/check.sh          php -l a todo + pruebas (usa el php del PATH o PHP="…")
+pruebas-wp/              banco de pruebas en un WordPress real con Docker (no se entrega; ver «Probado en un WordPress de verdad»)
 empacar.sh               arma paga-con-codi.zip reproducible fuera del repo
 ```
 
@@ -147,37 +148,47 @@ WooCommerce y sus notas se quedan.
 
 ```bash
 wordpress/aws/check.sh      # backend: pruebas + cdk synth (usa el venv de aws/check.sh; nada global)
-wordpress/plugin/check.sh   # plugin: php -l a todo + 36 pruebas sin WordPress
+wordpress/plugin/check.sh   # plugin: php -l a todo + 38 pruebas sin WordPress
+wordpress/pruebas-wp/correr.sh  # el zip en un WordPress de verdad (Docker), con WooCommerce: 15 comprobaciones
 ```
 
 `plugin/check.sh` usa el `php` del PATH. En el servidor no hay `php`: sin él dice «SIN PHP» y sale con 2. Para
 correrlo sin instalar nada, con Docker: `PHP="docker run --rm -v $PWD:$PWD -w $PWD php:7.4-cli php" wordpress/plugin/check.sh`
-(desde la raíz del repo). Así se corrió con PHP 7.4.33 y 8.3.37: 36 de 36.
+(desde la raíz del repo). Así se corrió con PHP 8.3.37: 38 de 38 (en el hito 5, con PHP 7.4.33 y 8.3.37: 36 de 36).
 
 El vector de firma `plugin/tests/vector-firma.json` (ficticio) lo comprueban las dos pruebas: la de Python
 (`test_aviso_al_sitio_da_la_misma_firma_que_verifica_el_plugin_php`) y la de PHP
 (`firma_del_aviso_igual_que_firma_py`). Si una de las dos firmas cambia, una falla.
 
-## Qué NO se pudo probar sin un WordPress real
+## Probado en un WordPress de verdad (`pruebas-wp/`)
 
-Las pruebas de PHP corren la lógica y las clases del plugin con dobles mínimos de WordPress (en
-`plugin/tests/bootstrap.php`). No hay WordPress, ni WooCommerce, ni base de datos, ni navegador. Falta comprobar:
+`pruebas-wp/` es el banco de pruebas: **no va en el zip ni se cede**. `pruebas-wp/correr.sh` levanta con Docker
+(proyecto `pcc-prueba`, todo en `127.0.0.1`) WordPress (imagen oficial, PHP 8.3), MariaDB 11.4 y wp-cli; baja
+WooCommerce de WordPress.org; sirve **el mismo código de `aws/cobros/`** detrás de un servidor HTTPS mínimo con la
+tabla en memoria y un **pey falso** (`pruebas-wp/backend/servidor.py`; da de alta el sitio con `armar_alta()` de
+`infra/alta_sitio.py`); instala el zip de `empacar.sh` con `wp plugin install`; corre 15 comprobaciones con
+Chrome sin ventana (Playwright) y wp-cli; imprime «N de M» y baja todo con `docker compose down -v`. Cero
+llamadas a pey y cero AWS. Capturas en `pruebas-wp/capturas/` (ignoradas por git).
 
-- que el plugin se instale desde el zip, active sin avisos y cree las tablas con `dbDelta` en MySQL o MariaDB;
-- la página de Ajustes guardando de verdad por `options.php` (nonce real, `register_setting`, errores);
-- las rutas REST montadas por WordPress (`register_rest_route`, el nonce `wp_rest` real con y sin sesión, el
-  JSON del cuerpo, los encabezados `webhook-*` atravesando el servidor web y cualquier caché o WAF del sitio);
-- el JS de la pantalla en un navegador (envío, QR dibujado, consulta cada 5 s, redirección a «pedido recibido»);
-- el bloque en el editor (registro, campos, render en el servidor);
-- la pasarela en WooCommerce: que aparezca en el checkout clásico y en el de bloques, la página de pago del
-  pedido, `payment_complete`, «en espera», HPOS;
-- el cron de 5 min y `uninstall.php`;
-- `INSERT IGNORE` y el `UPDATE … WHERE estado IN (…)` contra una base real (en las pruebas, `$wpdb` es falso);
-- el camino completo con pey: nada llamó a pey ni a AWS.
+Probado así (2-dic-2026): WordPress 7.1.5, WooCommerce 11.3.1, PHP 8.3.37 (Apache 2.4.71), MariaDB 11.4.14,
+tema Twenty Twenty-Five 1.5: zip, tablas con `dbDelta`, Ajustes por `options.php`, shortcode, bloque, REST con
+nonce real, aviso firmado por Apache, consulta de respaldo, cron, límite, checkout clásico y de bloques, HPOS
+encendido y apagado, enlaces simples (`?rest_route=`), sin WooCommerce, 390 px y `uninstall.php`.
 
-Además: con caché de página completa, el nonce de la página caduca (12 a 24 h) y la ruta responde 403 «La página
-caducó»; la página del botón debe excluirse de la caché. `Tested up to: 6.7` en `readme.txt` es la versión
-objetivo del formato de WordPress.org, no una prueba hecha.
+Dos cosas del banco que en producción no hacen falta: `pruebas-wp/mu-plugin/pcc-banco.php` deja que
+`wp_safe_remote_request` llegue al host `backend` (IP privada de Docker) y confíe en la CA de prueba; y wp-cli
+corre con `memory_limit=512M` porque WooCommerce 11 con wp-cli ya pasa de 128M (127 MB sin el plugin, 129 MB con él).
+
+## Lo que sigue sin probar
+
+- el camino con pey de verdad y el backend desplegado en AWS (API Gateway, Lambda, DynamoDB, Secrets Manager):
+  el banco usa un pey falso y la tabla en memoria;
+- PHP 7.4 y WordPress 6.0 a 6.8 dentro de un WordPress real (las pruebas de PHP sí corren en 7.4), MySQL (solo
+  MariaDB), Nginx, multisitio, el sitio en otro idioma, cachés de página y WAF;
+- el cron de WordPress disparado por visitas (en el banco `DISABLE_WP_CRON` y se corre con `wp cron event run`).
+
+Con caché de página completa, el nonce de la página caduca (12 a 24 h) y la ruta responde 403 «La página
+caducó»; la página del botón debe excluirse de la caché.
 
 ## Supuestos
 
