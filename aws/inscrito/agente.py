@@ -581,6 +581,7 @@ class AlmacenMemoria:
             return {"resultado": {"tipo": "duplicado", "leadId": dup["id"] if dup else ""}, "lead": dup}
         r = conciliar(self._leads, pago, self._ahora_ms())
         self._leads = r["leads"]
-        self._webhooks.add(webhook_id)
+        if r["resultado"]["tipo"] != "sin_cobro":  # como el tablero: sin cobro, el reintento vuelve a conciliar
+            self._webhooks.add(webhook_id)
         lead_id = r["resultado"].get("leadId")
         return {"resultado": r["resultado"], "lead": copy.deepcopy(next((l for l in self._leads if l["id"] == lead_id), None))}

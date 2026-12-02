@@ -31,6 +31,7 @@ from collections.abc import Mapping
 from typing import Any, Callable
 
 from .agenda_cobranza import (
+    MOTIVO_SIN_COBRO,
     aceptar_cobro_codi,
     activar_codi,
     avanzar,
@@ -69,6 +70,8 @@ log = logging.getLogger("inscrito.tablero")
 
 DIA_MS = 24 * 3600 * 1000
 REINTENTOS = 8
+# Resultados de un pago tras los que su webhook-id queda «visto» (el reintento sale duplicado sin reevaluar).
+WEBHOOK_VISTO = ("conciliado", "duplicado", "no_coincide")
 
 
 def vacio() -> dict[str, Any]:
@@ -332,7 +335,10 @@ class Tablero:
             res = conciliar(t[lista], pago, self.ahora_ms())
             t[lista] = res["leads"]
             resultado = res["resultado"]
-            t["webhooks"].append(webhook_id)
+            # Sin cobro que coincida NO se guarda el webhook-id: pudo llegar antes de que el cobro quedara
+            # guardado, y el reintento de pey (mismo webhook-id) tiene que volver a conciliar.
+            if resultado["tipo"] in WEBHOOK_VISTO:
+                t["webhooks"].append(webhook_id)
             evento = "codi.pn.payment_received" if pago["medio"] == "push" else "codi.qr.payment_received"
             tipo = resultado["tipo"]
             if tipo == "conciliado":
@@ -549,7 +555,10 @@ class Tablero:
                 self._anotar(t, "webhook", f"Webhook {evento} · colegiatura desconocida", False)
                 return {"resultado": {"tipo": "sin_cobro"}}, True
             r = marcar_pagada(t["colegiaturas"][i], pago["referencia"], pago["montoMXN"], pago["pagadoEn"])
-            t["webhooks"].append(webhook_id)
+            # Una referencia que aún no está entre los cobros de la colegiatura es «sin cobro»: el push pudo
+            # pagarse antes de que su cobro quedara guardado. Ese webhook-id no se guarda (el reintento concilia).
+            if r.get("motivo") != MOTIVO_SIN_COBRO:
+                t["webhooks"].append(webhook_id)
             if r["tipo"] == "no_coincide":
                 self._anotar(t, "webhook", f"Webhook {evento} · firma ✓ · colegiatura RECHAZADO ({r['motivo']}) → revisión", False)
                 cobros = t["colegiaturas"][i]["cobros"]

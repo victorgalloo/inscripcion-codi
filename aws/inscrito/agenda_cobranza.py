@@ -96,11 +96,16 @@ def avanzar(c: Colegiatura, ejecutor: EjecutorCobranza) -> dict[str, Any]:
     return ejecutar(c, p["en"], ejecutor) if p else {"colegiatura": c}
 
 
+# Motivo de marcar_pagada cuando la referencia no está entre los cobros de la colegiatura (para el tablero es
+# «sin cobro»: el webhook pudo llegar antes de que el cobro quedara guardado).
+MOTIVO_SIN_COBRO = "referencia de otro cobro"
+
+
 def marcar_pagada(c: Colegiatura, referencia: str, monto_mxn: float, pagado_en: int) -> dict[str, Any]:
     """Concilia un pago CoDi contra los cobros de esta colegiatura."""
     cobro = next((x for x in c["cobros"] if x["referencia"] == referencia), None)
     if not cobro:
-        return {"tipo": "no_coincide", "motivo": "referencia de otro cobro"}
+        return {"tipo": "no_coincide", "motivo": MOTIVO_SIN_COBRO}
     if not abs(cobro["montoMXN"] - monto_mxn) <= 0.001:
         return {"tipo": "no_coincide", "motivo": "monto distinto"}
     if c["pagada"]:
