@@ -7,7 +7,7 @@ Reglas del Hackatón México 2026 ([hackatonmexico.com/reglas](https://hackatonm
 ## Lo que descalifica o deja la entrega como «no entregada»
 
 - [x] §6.2 Genera un Mensaje de Cobro CoDi por el API de pey y reacciona a su resultado (push de $0.01 pagado y conciliado por webhook el 24-nov contra `api.pey.mx`).
-- [ ] §6.3, §7.3(c) y §8.2 El cobro de la entrega corre en ambiente productivo y cae en una cuenta del titular de las credenciales (hoy cae en la cuenta de pruebas que publica pey).
+- [x] §6.3, §7.3(c) y §8.2 El cobro de la entrega corre en ambiente productivo (`api.pey.mx`). pey contestó por escrito el 1-dic (respuesta 6, vinculante por §7.7) que la titular en RESICO cumple y que, si su cuenta propia no queda activa antes de la entrega, la demostración puede usar la cuenta de prueba que publica pey. Si la cuenta propia se activa antes del 12-dic, el video se graba con ella.
 - [ ] §6.2 y §10.1 La demo pública genera un cobro CoDi real por el API (hoy es simulada: «una integración simulada no cumple»).
 - [ ] §7.3(b) El push de colegiatura solo sale a familias con CoDi activo que aceptaron ese cobro; a las demás, solo el mensaje con el QR. Nada de cobros masivos no solicitados.
 - [x] §7.3(a) Antes de cada cobro la familia ve quién cobra, cuánto y por qué concepto.
@@ -22,13 +22,13 @@ Reglas del Hackatón México 2026 ([hackatonmexico.com/reglas](https://hackatonm
 - [x] §13.3 Cada cifra de la descripción tiene fuente comprobable.
 - [ ] §10.1 Video de máximo 3 minutos con un cobro CoDi completo.
 - [ ] §4.3 y §5.3 Proyecto postulado en el portal, con sus integrantes, antes del 10-dic 23:59.
-- [x] §7.7 Preguntas de zona gris enviadas a legal@pey.mx antes del 10-dic 23:59 (enviadas el 1-dic; la respuesta es vinculante y aún no llega).
+- [x] §7.7 Preguntas de zona gris enviadas a legal@pey.mx antes del 10-dic 23:59 (enviadas el 1-dic; pey contestó las 9 esa misma noche: modelo permitido, giro educativo no sensible, push solicitado no es masivo, agente de IA válido).
 
 ## Bounty de WordPress (§15)
 
-- [ ] §15.2 Inscrito al bounty en el portal antes del 10-dic 23:59 (al 1-dic el portal no tiene dónde inscribirlo; se pidió por correo a pey el mismo día).
+- [ ] §15.2 Inscrito al bounty: según pey (1-dic, respuesta 9b) no hay paso aparte en el portal; se indica en la entrega que el proyecto va al bounty.
 - [ ] §15.4 El entregable es separable: vive en `wordpress/`, con su propio stack y sin importar código de Inscrito. Lo que se cede es esa carpeta y nada más.
-- [ ] §15.1 y §15.7 Texto del Reto y modelo de contrato de cesión leídos antes de inscribirse.
+- [ ] §15.1 y §15.7 Texto del Reto y modelo de contrato de cesión leídos antes de inscribirse (pey, respuesta 9a: están en pey.build/prizes y en las Reglas; falta leerlos de nuevo con eso en mente).
 
 ## Después de entregar (no las cuenta el verificador)
 
