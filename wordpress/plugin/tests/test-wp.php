@@ -200,3 +200,27 @@ prueba(
 		verdad( false !== strpos( $js, 'useBlockProps(' ), 'API 3 necesita useBlockProps' );
 	}
 );
+
+prueba(
+	'cada_texto_con_marcadores_lleva_su_comentario_para_traductores',
+	function () {
+		// `wp i18n make-pot` (WP-CLI 3.0.1, en el banco de wordpress/pruebas-wp) avisaba: «The string "Paga con CoDi:
+		// solicitud de cobro enviada a %s." contains placeholders but has no "translators:" comment». El comentario
+		// estaba antes del «?» del ternario y make-pot no lo liga. Regla: la línea anterior trae «translators:» y la
+		// línea del texto no empieza con «?» ni «:».
+		foreach ( archivos_plugin( '.php' ) as $f ) {
+			$lineas = file( $f );
+			foreach ( $lineas as $i => $linea ) {
+				if ( ! preg_match( "/__\\(\\s*'[^']*%(?:\\d\\\$)?[sd]/", $linea ) ) {
+					continue;
+				}
+				$anterior = '';
+				for ( $j = $i - 1; $j >= 0 && '' === $anterior; $j-- ) {
+					$anterior = trim( $lineas[ $j ] );
+				}
+				verdad( false !== strpos( $anterior, 'translators:' ), basename( $f ) . ':' . ( $i + 1 ) . ' sin comentario para traductores' );
+				verdad( ! preg_match( '/^\s*[?:]/', $linea ), basename( $f ) . ':' . ( $i + 1 ) . ' el texto va tras «?» o «:» (make-pot no liga el comentario)' );
+			}
+		}
+	}
+);

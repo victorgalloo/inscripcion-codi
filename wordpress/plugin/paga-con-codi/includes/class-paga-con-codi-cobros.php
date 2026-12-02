@@ -246,8 +246,11 @@ final class Paga_Con_Codi_Cobros {
 				$orden->update_meta_data( self::META_COBRO, $c['id'] );
 				$orden->add_order_note(
 					'push' === $medio
-						/* translators: %s: celular enmascarado */
-						? sprintf( __( 'Paga con CoDi: solicitud de cobro enviada a %s.', 'paga-con-codi' ), $mascara )
+						? sprintf(
+							/* translators: %s: celular enmascarado */
+							__( 'Paga con CoDi: solicitud de cobro enviada a %s.', 'paga-con-codi' ),
+							$mascara
+						)
 						: __( 'Paga con CoDi: se mostró el QR de cobro.', 'paga-con-codi' )
 				);
 				$orden->save();
