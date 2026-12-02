@@ -4,6 +4,7 @@ mismas rutas y mismo JSON, para que `public/` funcione igual (servido por CloudF
   GET  /api/config                    proveedor, escuela, cuota, ntfy, WhatsApp Flow, facturación y puerta de agentes
   POST /api/demo/iniciar              crea (o devuelve) el tablero de demo del visitante
   GET  /api/tablero?escuela=…         estado del CRM de admisiones (corre la alarma si ya tocaba)
+  GET  /api/equipo?escuela=…          qué hace cada agente ahora (equipo.py): solo lectura del mismo tablero
   POST /api/leads                     la familia escribió por WhatsApp → lead «Informes enviados»
   POST /api/cobros                    el agente manda el Mensaje de Cobro CoDi (push o QR)
   POST /api/demo/aceptar              SOLO MOCK: la familia «Acepta» en su banco → webhook firmado a /webhooks/codi
@@ -67,6 +68,7 @@ from .almacen import Tabla, TablaDynamo
 from .avisos import NTFY_BASE, config_ntfy, publicar_ntfy, transporte_urllib
 from .conciliacion import nueva_referencia
 from .demo import CELULAR_DEMO, CONTACTOS_DEMO, ESCUELA_DEMO, VIGENCIA_SEGUNDOS
+from .equipo import equipo
 from .facturacion.fabrica import crear_facturacion, secreto_webhook_facturacion
 from .facturacion.tipos import texto_js
 from .facturas import rutas_facturas, webhook_facturacion
@@ -457,6 +459,9 @@ class App:
             return respuesta(flow.publica_pem(self._llaves_flow()[1]), tipo=TEXTO)
         if ruta == "/api/tablero" and metodo == "GET":
             return respuesta(self.tablero(_escuela(consulta.get("escuela"))).estado())
+        if ruta == "/api/equipo" and metodo == "GET":
+            datos = self.tablero(_escuela(consulta.get("escuela"))).datos()
+            return respuesta(equipo(datos, self.ahora_ms(), ESCUELA_DEMO["nombre"]))
         if metodo == "GET" and ruta.startswith("/api/facturas/"):
             escuela = _escuela(consulta.get("escuela"))
             r = rutas_facturas("GET", ruta, {}, escuela, origen, self.tablero(escuela), self.facturacion(self.env))

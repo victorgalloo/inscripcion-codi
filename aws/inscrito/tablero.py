@@ -242,6 +242,12 @@ class Tablero:
         self.alarma_si_toca()
         return self._publico(self._leer()[0])
 
+    def datos(self) -> dict[str, Any]:
+        """El tablero tal como se guarda (corre la alarma si ya tocaba, igual que `estado`). Lo usa equipo.py, que
+        decide qué sale al navegador: aquí no se filtra nada."""
+        self.alarma_si_toca()
+        return self._leer()[0]
+
     def lead(self, lead_id: str) -> dict[str, Any]:
         t = self._leer()[0]
         return {"lead": next((l for l in t["leads"] if l["id"] == lead_id), None),
