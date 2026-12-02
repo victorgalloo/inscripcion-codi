@@ -1,18 +1,30 @@
 {
-  "encargo": "hito-hallazgos",
+  "encargo": "hito-5",
   "estado": "hecho",
-  "commit": "0e96860",
+  "commit": "34e74a5",
   "commits": {
-    "A_webhook_visto": "fb57c0d",
-    "B_consulta_sin_monto": "4e08120",
-    "C_filtro_mensaje": "6dbfd9f",
-    "D_flow_pey": "0e96860"
+    "A_backend_plugin": "581e518",
+    "A_plugin_php": "b980032",
+    "A_readme_y_limite": "bb61678",
+    "A_check_docker": "6d20a89",
+    "B_modo_real": "34e74a5"
   },
-  "pruebas_python": 306,
-  "pruebas_wordpress": 15,
+  "pruebas_python": 321,
+  "pruebas_wordpress": 21,
+  "pruebas_php": 36,
   "pruebas_ts": 130,
   "recursos_cdk": 43,
   "recursos_cdk_paga_con_codi": 14,
+  "recursos": {
+    "Inscrito": "43: 1 ApiGatewayV2::Api, 1 Integration, 6 Route, 1 Stage, 1 CloudFront::Distribution, 2 CloudFront::Function, 1 OriginAccessControl, 1 Custom::CDKBucketDeployment, 1 Custom::S3AutoDeleteObjects, 1 DynamoDB::GlobalTable, 1 Events::Rule, 3 IAM::Policy, 4 IAM::Role, 4 Lambda::Function, 2 Lambda::LayerVersion, 7 Lambda::Permission, 2 Logs::LogGroup, 1 S3::Bucket, 1 S3::BucketPolicy, 2 SecretsManager::Secret",
+    "PagaConCodi": "14: 1 ApiGatewayV2::Api, 1 Integration, 3 Route, 1 Stage, 1 DynamoDB::GlobalTable, 1 IAM::Policy, 1 IAM::Role, 1 Lambda::Function, 3 Lambda::Permission, 1 Logs::LogGroup"
+  },
+  "zip": {
+    "ruta": "~/.cache/paga-con-codi/paga-con-codi.zip (fuera del repo, no se sube)",
+    "bytes": 49749,
+    "sha256": "7f8221d45daf9df794881183fe5a3ec71961f8d6da22f8f4d9097344f098ff15",
+    "archivos": 19
+  },
   "rutas": [
     "GET /api/config",
     "POST /api/demo/iniciar",
@@ -50,39 +62,58 @@
     "GET /privacidad (public/privacidad.html; CloudFront Function → .html)",
     "GET /* (public/ desde S3 por CloudFront)"
   ],
+  "rutas_plugin": [
+    "POST /wp-json/paga-con-codi/v1/cobros (nonce)",
+    "GET /wp-json/paga-con-codi/v1/cobros/{id} (nonce)",
+    "POST /wp-json/paga-con-codi/v1/aviso (firma Standard Webhooks)"
+  ],
   "resumen": [
-    "✓ A: el webhook-id se guarda solo con conciliado, duplicado o no_coincide; un aviso sin cobro (o con la referencia de un cobro de colegiatura aún sin guardar) se concilia en el reintento de pey",
-    "✓ B: consultar el apartado con PAGADO sin monto de pey → NaN → revisión; la referencia sale de metadata.numRef cuando viene (consulta y vencimiento)",
-    "✓ C: mensaje_seguro normaliza con NFKC y frena 2+ dígitos, cualquier palabra.tld pegada y «/» pegada a letras; el punto final con espacio pasa",
-    "✓ D: Flow en modo pey solo con celularPrueba y hasta PEY_MONTO_PRUEBA_MXN; lo demás es error de formulario sin llamar a pey",
-    "✕ En colegiaturas, un aviso con referencia ajena repetido se vuelve a evaluar y anotar en la bitácora (antes salía duplicado); nunca concilia por eso",
-    "✕ Si pey no manda metadata.numRef se usa la referencia del cobro local (el cobro se buscó en pey por su id); el monto sí es obligatorio",
-    "✕ El Worker (src/) no se tocó: sigue con los cuatro defectos",
-    "✕ Nada desplegado: la demo publicada no cambia hasta que alguien despliegue",
-    "→ docs/hackaton/revision-grok.md con los cuatro hallados → cerrados; lo que quedó fuera, como «conocido» en aws/README.md"
+    "✓ A: plugin «Paga con CoDi» (PHP 7.4+, GPL-2.0-or-later, sin Composer): ajustes con llaves que no se muestran, shortcode y bloque con quién/cuánto/concepto y casilla del sí, pasarela de WooCommerce (clásico y bloques, HPOS), aviso firmado idempotente con monto comparado, consulta de respaldo con nonce, cron de 5 min, límite por celular e IP, uninstall",
+    "✓ A: backend del plugin: la consulta a pey sin monto o con otro monto queda REVISAR; el webhook-id de pey se marca visto solo con cobro; alta_sitio.py para dar de alta un colegio",
+    "✓ A: 36 pruebas de PHP sin WordPress (dobles mínimos), corridas con PHP 7.4.33 y 8.3.37 en Docker porque el servidor no tiene php; vector de firma compartido con Python",
+    "✓ A: empacar.sh arma el zip reproducible fuera del repo (mismo sha256 dos veces)",
+    "✓ B: en modo pey el synth exige montoPrueba (0.01 a 1.00) y beneficiario; antes, sin montoPrueba la demo pública cobraba la cuota de $4,850 de verdad",
+    "✓ B: aviso de cobro real en la página (public/modo-real.js, bloque propio y oculto en modo simulado); modo_real.md y modo_real_check.py de solo lectura; README «Desplegar» describe el redespliegue",
+    "✕ Nada probado en un WordPress ni WooCommerce reales, ni en navegador (ver wordpress/README.md «Qué NO se pudo probar»)",
+    "✕ El pie de la página dice «No es un cobro real» también en modo real; el aviso nuevo lo aclara, pero el pie no se cambió (palabras existentes)",
+    "✕ Nada desplegado ni llamado: ni pey, ni AWS, ni WordPress.org",
+    "→ Texto del Reto y contrato de cesión sin publicar: los supuestos están en wordpress/README.md «Supuestos»"
   ],
   "pendientes": [
-    "Desplegar Inscrito (cdk deploy) tras revisión para publicar los hitos activación y hallazgos",
-    "Conocido y fuera: /api/demo/* sin autorizador en modo simulado (a propósito), contador de Grok sin techo en el ajuste, alarma con el secreto completo",
-    "Los pendientes de los hitos anteriores siguen: grokApiKey, WhatsApp real, proveedor de timbrado real, desplegar PagaConCodi"
+    "Revisión de la gerencia de A y B; desplegar PagaConCodi y probar el plugin en un WordPress de prueba",
+    "Pasar la demo a modo real cuando la CLABE «Inscrito Banorte» esté Active (aws/modo_real.md) y hacer el primer cobro real de $0.01",
+    "Con celular de prueba, cualquier visitante puede mandarle solicitudes reales de $0.01 a ese celular (solo el tope de 20 req/s lo frena)",
+    "Conocido de antes: /api/demo/* sin autorizador en modo simulado, contador de Grok sin techo en el ajuste, alarma con el secreto completo, grokApiKey, WhatsApp real, proveedor de timbrado real"
   ],
   "bloqueos": [
     {
-      "que": "Sesión de AWS para desplegar Inscrito y PagaConCodi después de la revisión",
+      "que": "Sesión de AWS para desplegar PagaConCodi y redesplegar Inscrito tras la revisión",
       "para": "victor",
       "liga": "https://superleads.awsapps.com/start"
+    },
+    {
+      "que": "CLABE «Inscrito Banorte» en Processing; el modo real espera a que pase a Active",
+      "para": "victor",
+      "liga": "https://portal.pey.mx"
+    },
+    {
+      "que": "Firmar el contrato de cesión del bounty (solo Victor), cuando se publique",
+      "para": "victor",
+      "liga": "https://pey.build/prizes"
     }
   ],
   "evidencia": [
-    "commit fb57c0d",
-    "commit 4e08120",
-    "commit 6dbfd9f",
-    "commit 0e96860",
-    "aws/tests/test_hallazgo_webhook_visto.py",
-    "aws/tests/test_hallazgo_consulta_sin_monto.py",
-    "aws/tests/test_hallazgo_filtro_mensaje.py",
-    "aws/tests/test_hallazgo_flow_pey.py",
-    "docs/hackaton/revision-grok.md",
-    "aws/README.md#qué-cambió-respecto-al-worker-y-por-qué"
+    "commit 581e518",
+    "commit b980032",
+    "commit bb61678",
+    "commit 6d20a89",
+    "commit 34e74a5",
+    "wordpress/plugin/paga-con-codi/",
+    "wordpress/plugin/tests/",
+    "wordpress/README.md",
+    "aws/modo_real.md",
+    "aws/modo_real_check.py",
+    "aws/tests/test_modo_real.py",
+    "public/modo-real.js"
   ]
 }
