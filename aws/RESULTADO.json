@@ -1,0 +1,73 @@
+{
+  "commit": "0797a8f",
+  "pruebas_python": 181,
+  "pruebas_ts": 130,
+  "recursos_cdk": 47,
+  "rutas": [
+    "GET /api/config",
+    "POST /api/demo/iniciar",
+    "GET /api/tablero",
+    "POST /api/leads",
+    "POST /api/cobros",
+    "POST /api/demo/aceptar",
+    "POST /api/demo/vencer",
+    "POST /api/demo/colegiaturas",
+    "POST /api/demo/colegiatura/{avanzar|activar-codi|aceptar}",
+    "POST /api/activacion",
+    "POST /api/activacion/resultado",
+    "POST /webhooks/codi",
+    "GET /agente/oferta.json",
+    "GET /api/agente/oferta.json",
+    "GET /llms.txt",
+    "POST /api/agente/apartar",
+    "POST /api/inscripcion",
+    "GET /api/agente/apartar/{token}",
+    "GET /api/inscripcion/{token}",
+    "POST /api/contactos/flow",
+    "POST /api/demo/flow",
+    "POST /webhooks/whatsapp-flow",
+    "GET /api/whatsapp-flow/llave-publica",
+    "POST /api/facturas",
+    "GET /api/facturas/{id}",
+    "GET /api/facturas/{id}/pdf",
+    "GET /api/facturas/{id}/xml",
+    "POST /api/facturas/{id}/cancelar",
+    "POST /api/facturas/datos-fiscales",
+    "POST /webhooks/facturacion",
+    "POST /cobros",
+    "GET /cobros/{id}",
+    "POST /webhooks/pey/{sitioId}",
+    "GET /* (public/ desde S3 por CloudFront)"
+  ],
+  "pendientes": [
+    "Desplegar (cdk bootstrap + cdk deploy) y cargar el secreto inscrito/pey: requiere sesión de AWS de Victor (hito 3)",
+    "Probar de punta a punta contra pey de pruebas: QR y push de $0.01 con el webhook real en /webhooks/codi (hito 3)",
+    "Comprobar en la nube lo que las pruebas no cubren: x-host-publico y encabezados webhook-* a través de CloudFront, PDF en base64 y la capa cryptography en arm64",
+    "WhatsApp real: registrar el endpoint del Flow y la llave pública en Meta; el envío por Cloud API y los mensajes a la familia siguen simulados (igual que en el TS)",
+    "Proveedor de timbrado real: no hay ninguno conectado (FACTURACION_PROVEEDOR=mock)",
+    "Sin dominio propio, sin bitácoras de acceso de CloudFront y sin WAF",
+    "Llamadas a modelos de IA: hito 4"
+  ],
+  "encargo": "hito-2-inscrito-aws",
+  "estado": "hecho",
+  "resumen": [
+    "✓ Puerta para agentes, facturación, WhatsApp Flow y avisos de ntfy portados a Python con las mismas rutas y JSON",
+    "✓ /api/config y /webhooks/codi responden como el Worker (ntfy, flowConfigurado, agente y factura al conciliar)",
+    "✓ public/ servido por S3 privado + CloudFront (OAC) con /api/*, /webhooks/*, /cobros*, /llms.txt y /agente/* hacia la HTTP API",
+    "✓ 130 de 130 pruebas TS traducidas; aws/check.sh (181 pruebas + synth) y npm run check en verde",
+    "→ Desplegar y probar de punta a punta queda para el hito 3"
+  ],
+  "bloqueos": [
+    {
+      "que": "Sesión de AWS para cdk bootstrap/deploy y para cargar el secreto inscrito/pey (no se desplegó nada, por candado)",
+      "para": "victor",
+      "liga": "https://superleads.awsapps.com/start"
+    }
+  ],
+  "evidencia": [
+    "commit 0797a8f",
+    "aws/README.md",
+    "aws/check.sh",
+    "aws/infra/stack.py"
+  ]
+}
