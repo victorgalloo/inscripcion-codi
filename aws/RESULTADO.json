@@ -1,19 +1,17 @@
 {
-  "encargo": "hito-6",
+  "encargo": "hito-7",
   "estado": "hecho",
-  "commit": "ae90a29",
+  "commit": "29bbe7c",
   "commits": {
-    "bloque_api_3": "c7b1646",
-    "translators_pot": "3597fea",
-    "tested_up_to": "ccee244",
-    "banco_pruebas": "1cb33ad",
-    "readme_banco": "6dbcf93",
-    "licencia_wc": "f34dd05",
-    "banco_version_wc": "ae90a29"
+    "api_equipo": "2898b6d",
+    "host_publico_y_paginas": "2de1d45",
+    "worker_dominios": "601ebc2",
+    "pagina_equipo": "63e403c",
+    "capturas": "29bbe7c"
   },
-  "pruebas_python": 321,
+  "pruebas_python": 343,
   "pruebas_wordpress": 21,
-  "pruebas_php": 38,
+  "pruebas_php": "38 (no se volvieron a correr: no se tocó PHP)",
   "pruebas_ts": 130,
   "recursos_cdk": 43,
   "recursos_cdk_paga_con_codi": 14,
@@ -62,7 +60,9 @@
     "POST /api/facturas/datos-fiscales",
     "POST /webhooks/facturacion",
     "GET /privacidad (public/privacidad.html; CloudFront Function → .html)",
-    "GET /* (public/ desde S3 por CloudFront)"
+    "GET /* (public/ desde S3 por CloudFront)",
+    "GET /api/equipo",
+    "GET /equipo"
   ],
   "rutas_plugin": [
     "POST /wp-json/paga-con-codi/v1/cobros (nonce)",
@@ -70,24 +70,33 @@
     "POST /wp-json/paga-con-codi/v1/aviso (firma Standard Webhooks)"
   ],
   "resumen": [
-    "✓ El zip se instaló en WordPress 7.1.5 real con WooCommerce 11.3.1: 15 de 15 comprobaciones, dos veces",
-    "✓ Arreglado: bloque con API 2 (aviso de obsoleto en WP 6.9+) → API 3, con prueba de PHP",
-    "✓ Arreglado: comentario para traductores que make-pot no ligaba; .pot regenerado con wp i18n make-pot",
-    "✓ Corregido en el README: WooCommerce 11.3.1 es GPL-3.0-or-later según su license.txt",
-    "→ Sin probar: pey real y backend en AWS, PHP 7.4 y WP < 7.1 dentro de un WordPress real, MySQL, Nginx, multisitio, cachés"
+    "✓ GET /api/equipo (aws/inscrito/equipo.py): 7 agentes sacados del código, 4 columnas con regla probada, embudo y actividad; solo lectura",
+    "✓ public/equipo.html + equipo.js: Agentes, Familias y ficha; 4 botones con rutas de demo existentes; una sola línea nueva en index.html",
+    "✓ CloudFront: x-host-publico toma x-forwarded-host solo si está en dominios de cdk.json; /equipo → equipo.html",
+    "✓ cloudflare/dominio/: Worker con los dos nombres; en el panel / sirve /equipo",
+    "✕ No se desplegó nada (candado): falta deploy de CDK y del Worker"
   ],
   "pendientes": [
-    "Probar con pey real y el stack PagaConCodi desplegado (necesita a Victor: cuenta de pey y deploy)",
-    "Botones de la pantalla miden ~28 px de alto en móvil con Twenty Twenty-Five (debajo de 44 px recomendados)"
+    "Desplegar el stack Inscrito (cambian las 2 CloudFront Functions y sube equipo.html/equipo.js)",
+    "Desplegar el Worker: npx wrangler deploy -c cloudflare/dominio/wrangler.jsonc (agrega hackathoncodibackend.superleads.mx)",
+    "Comprobar en la nube que la CloudFront Function lee x-forwarded-host y que las ligas salen con hackathoncodi.superleads.mx",
+    "Las colegiaturas no se facturan en el código (facturador solo factura inscripciones)",
+    "Campaña y seguimiento de adopción no corren solos: la alarma no llama embudo.avanzar (solo en la demo, a mano)"
   ],
   "bloqueos": [],
   "evidencia": [
-    "wordpress/pruebas-wp/correr.sh",
-    "wordpress/pruebas-wp/pruebas.mjs",
-    "wordpress/pruebas-wp/capturas/ (ignoradas por git)"
+    "aws/inscrito/equipo.py",
+    "aws/tests/test_equipo.py",
+    "aws/tests/test_nombres_propios.py",
+    "public/equipo.html",
+    "public/equipo.js",
+    "cloudflare/dominio/",
+    "aws/pantalla-equipo/"
   ],
   "wordpress_real": {
     "comprobaciones": "15 de 15 (dos corridas seguidas de wordpress/pruebas-wp/correr.sh)",
     "versiones": "WordPress 7.1.5, WooCommerce 11.3.1, PHP 8.3.37 (Apache 2.4.71 y wp-cli 3.0.1), MariaDB 11.4.14, Chrome 157.0.8103.38, Twenty Twenty-Five 1.5"
-  }
+  },
+  "pruebas_worker_dominio": 5,
+  "navegador": "Playwright + /usr/bin/google-chrome a 1440 y 390 px contra servidor local: 0 errores de consola, 0 desbordes, 0 botones tapados o de menos de 44 px, los 4 botones mueven una tarjeta de columna; capturas en aws/pantalla-equipo/"
 }
