@@ -37,7 +37,7 @@ aws/
         ▼
   CloudFront ── por omisión ───────────────► S3 privado: public/ (solo CloudFront lo lee, con OAC)
      │  /api/* · /webhooks/* · /cobros* · /llms.txt · /agente/*
-     │  sin caché · todo el request menos Host · CloudFront Function: Host público → x-forwarded-host
+     │  sin caché · todo el request menos Host · CloudFront Function: Host público → x-host-publico
      ▼
   HTTP API (API Gateway, tope 20 req/s, ráfaga 50)
      ▼
@@ -150,8 +150,10 @@ Las mismas que `src/worker.ts`, con el mismo JSON:
   y un error de factura (proveedor caído o configuración rota) solo se anota y, si escala, se avisa al colegio.
   En la alarma, lo que se encuentra pagado se factura al terminar la escritura condicional.
 - **Origen público.** API Gateway recibe su propio Host; la CloudFront Function copia el Host público a
-  `x-forwarded-host` y la Lambda arma con él las ligas (`poll_url`, ligas de factura, `llms.txt`, clic de ntfy).
-  Sin un host válido las ligas quedan relativas.
+  `x-host-publico` y la Lambda arma con él las ligas (`poll_url`, ligas de factura, `llms.txt`, clic de ntfy).
+  Sin un host válido las ligas quedan relativas. Es un encabezado propio (no `X-Forwarded-Host`) para no depender
+  de cómo trate API Gateway los `X-Forwarded-*`. Quien llame a `UrlApi` directo puede mandarlo a mano: solo
+  cambia las ligas de su propia respuesta y del aviso de ntfy que dispare.
 - **Secretos.** En Cloudflare venían de `wrangler secret` y del Secrets Store; aquí, de un secreto JSON en
   Secrets Manager (`inscrito/pey`) leído al primer uso. Una llave vacía cuenta como no configurada.
 - **QR.** Python no trae generador de QR: `qr.py` porta el algoritmo de `qrcode-generator` (MIT) byte por byte.
@@ -252,7 +254,7 @@ Estimado en reposo: **alrededor de US$0.40–0.50 al mes**.
 
 - **Desplegar y probar de punta a punta (hito 3):** bootstrap y deploy en la cuenta, cargar el secreto, ver la
   demo por `UrlSitio`, y en modo pey: un cobro QR y un push de $0.01 contra pey de pruebas con su webhook real.
-  Comprobar ahí lo que las pruebas no pueden: que CloudFront pase `x-forwarded-host` y los encabezados
+  Comprobar ahí lo que las pruebas no pueden: que CloudFront pase `x-host-publico` y los encabezados
   `webhook-*`, que el PDF base64 llegue íntegro y que la capa cargue en arm64.
 - **WhatsApp real:** como en el TS, el Flow se recibe y responde con la criptografía de Meta, pero el envío del
   mensaje de Flow por la Cloud API y los WhatsApp a la familia (factura, cobranza) siguen simulados.

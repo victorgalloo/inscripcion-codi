@@ -80,7 +80,7 @@ from . import whatsapp_flow as flow
 log = logging.getLogger("inscrito.api")
 
 ESCUELA_RE = re.compile(r"^demo-[a-z0-9]{8,24}$")
-# Host público (lo pone la CloudFront Function en x-forwarded-host) o el de API Gateway.
+# Host público (lo pone la CloudFront Function en x-host-publico) o el de API Gateway.
 HOST_RE = re.compile(r"[A-Za-z0-9.-]+(:[0-9]{1,5})?")
 TEXTO = "text/plain; charset=utf-8"
 
@@ -104,8 +104,8 @@ def _numero(v: Any) -> float:
 
 def _origen(enc: Mapping[str, str]) -> str:
     """`new URL(req.url).origin`. Detrás de CloudFront el Host que llega es el de API Gateway: el público
-    viene en x-forwarded-host. Si no hay un host válido, las ligas quedan relativas («/llms.txt»)."""
-    host = (enc.get("x-forwarded-host") or enc.get("host") or "").split(",")[0].strip()
+    viene en x-host-publico. Si no hay un host válido, las ligas quedan relativas («/llms.txt»)."""
+    host = (enc.get("x-host-publico") or enc.get("host") or "").split(",")[0].strip()
     if not HOST_RE.fullmatch(host):
         return ""
     proto = (enc.get("x-forwarded-proto") or "https").split(",")[0].strip()

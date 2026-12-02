@@ -5,7 +5,7 @@ Lambda y API Gateway en Python + DynamoDB). Todo es de pago por uso: nada cobra 
         │  https://<id>.cloudfront.net  (un solo origen: sin CORS)
         ▼
   CloudFront ──── por omisión ────► S3 privado (public/, solo CloudFront lo lee: OAC)
-        │  /api/* · /webhooks/* · /cobros* · /llms.txt · /agente/*   (sin caché; Function: x-forwarded-host)
+        │  /api/* · /webhooks/* · /cobros* · /llms.txt · /agente/*   (sin caché; Function: x-host-publico)
         ▼
   HTTP API ─► Lambda «Api» (Python 3.12, arm64, inscrito.api.handler, capa «Cripto») ─► api.pey.mx · ntfy
                        │
@@ -51,10 +51,10 @@ FUERA_DEL_PAQUETE = ["infra", "infra/**", "tests", "tests/**", "capas", "capas/*
                      "*.md", "*.sh", "*.json", ".gitignore", "**/__pycache__", "**/__pycache__/**", "**/*.pyc"]
 # Lo que CloudFront manda a la HTTP API (lo demás sale de S3). /agente/* es la oferta para agentes.
 RUTAS_API = ("/api/*", "/webhooks/*", "/cobros*", "/llms.txt", "/agente/*")
-# El Host que llega a API Gateway es el suyo: la función deja el público en x-forwarded-host para armar ligas.
+# El Host que llega a API Gateway es el suyo: la función deja el público en x-host-publico para armar ligas.
 FUNCION_HOST = """function handler(event) {
   var r = event.request;
-  r.headers['x-forwarded-host'] = { value: r.headers.host.value };
+  r.headers['x-host-publico'] = { value: r.headers.host.value };
   return r;
 }"""
 
@@ -205,7 +205,7 @@ class InscritoStack(Stack):
             self, "HostPublico",
             code=cloudfront.FunctionCode.from_inline(FUNCION_HOST),
             runtime=cloudfront.FunctionRuntime.JS_2_0,
-            comment="Copia el Host público a x-forwarded-host para la Lambda de Inscrito",
+            comment="Copia el Host público a x-host-publico para la Lambda de Inscrito",
         )
         origen_api = origins.HttpOrigin(
             Fn.select(2, Fn.split("/", api.api_endpoint)),  # <id>.execute-api.<región>.amazonaws.com

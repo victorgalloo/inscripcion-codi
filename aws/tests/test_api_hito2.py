@@ -44,7 +44,7 @@ class FacturacionCaida(FacturacionMock):
 def evento(metodo, ruta, cuerpo=None, consulta="", enc=None, crudo=None):
     return {"rawPath": ruta, "rawQueryString": consulta, "requestContext": {"http": {"method": metodo}},
             "headers": {"content-type": "application/json", "host": "abc123.execute-api.us-east-1.amazonaws.com",
-                        "x-forwarded-host": HOST, **(enc or {})},
+                        "x-host-publico": HOST, **(enc or {})},
             "body": crudo if crudo is not None else (json.dumps(cuerpo) if cuerpo is not None else None)}
 
 
