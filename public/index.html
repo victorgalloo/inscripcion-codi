@@ -202,8 +202,13 @@
       #modo-adopcion dt { color: var(--muted); }
       #modo-adopcion dd { margin: 0; }
       #modo-adopcion .ad-detalle { display: flex; flex-direction: column; gap: 12px; }
+      /* El teléfono tiene alto máximo: que se encoja la conversación, no las frases de ejemplo ni la caja de texto. */
+      #modo-adopcion .chat-top, #modo-adopcion .respuestas, #modo-adopcion .ad-form { flex-shrink: 0; }
+      #modo-adopcion .chat { min-height: 120px; }
       @media (max-width: 1150px) { #modo-adopcion .ad-cuerpo { grid-template-columns: minmax(0, 1fr) 380px; } #modo-adopcion .ad-detalle { grid-column: 1 / -1; } }
       @media (max-width: 800px) { #modo-adopcion .ad-cuerpo, #modo-adopcion .ad-numeros { grid-template-columns: minmax(0, 1fr); } }
+      /* Con cuatro pestañas la barra ya no cabe en un celular: que parta en dos renglones en vez de salirse. */
+      @media (max-width: 480px) { .modos { flex-wrap: wrap; justify-content: center; max-width: 100%; } }
     </style>
     <section class="col-top" aria-label="Agentes de adopción">
       <div>
