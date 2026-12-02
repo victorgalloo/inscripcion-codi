@@ -128,3 +128,62 @@ def aviso_factura_al_colegio(familia: str, monto_mxn: float, intentos: int, erro
     return (f"No se pudo timbrar la factura de {familia} ({pesos(monto_mxn)}) tras {intentos} intento{s}: {error}. "
             "El pago CoDi sigue conciliado. Emítela desde el tablero (POST /api/facturas) cuando el proveedor "
             "de facturación responda.")
+
+
+# ───────────────────────── agente de adopción sin modelo (plantillas del respaldo) ─────────────────────────
+# Cortas, de tú, sin cifras de dinero ni ligas: las únicas ligas las pone el código (lista oficial de Banxico y la
+# guía del banco de BANCOS_CODI). Nada de plazos, límites ni requisitos de CoDi que no estén en activacion.py.
+
+DUDA_SEGURIDAD = (
+    "Es seguro: cada cobro lo autorizas tú dentro de la app de tu banco, y si no tocas Aceptar no se cobra nada. "
+    "Inscrito y el colegio nunca ven tu contraseña ni tus datos bancarios. CoDi es del Banco de México y no cobra "
+    "comisión."
+)
+
+DUDA_COSTO = (
+    "No te cuesta nada: CoDi no cobra comisión.\n"
+    "Pagas solo lo que te indique el colegio, igual que siempre."
+)
+
+DUDA_QUE_ES = (
+    "CoDi es el cobro digital del Banco de México: el colegio te manda la solicitud y tú la apruebas en la app de tu banco.\n"
+    "No dictas CLABE, no cargas efectivo y no tiene comisión."
+)
+
+DUDA_DATOS = (
+    "Solo uso el celular de este chat para mandarte el cobro. Activar CoDi lo haces dentro de la app de tu banco.\n"
+    "Nunca te voy a pedir tu contraseña, tu NIP ni los datos de tu tarjeta."
+)
+
+DUDAS = {"seguridad": DUDA_SEGURIDAD, "costo": DUDA_COSTO, "que_es": DUDA_QUE_ES, "datos": DUDA_DATOS}
+
+# Tras contestar una duda, si todavía no sé su banco: retoma el paso (preguntar el banco). `{lista}` la llena el código.
+PREGUNTA_BANCO_TRAS_DUDA = (
+    "¿Con qué banco pagas desde tu celular? Así te digo si ya tienes CoDi y cómo activarlo. "
+    "La lista oficial de Banxico está aquí: {lista}"
+)
+
+ATORADO_SIN_BANCO = (
+    "Te ayudo. ¿Con qué banco pagas desde tu celular? Es para darte los pasos exactos para tu banco. "
+    "La lista oficial de Banxico está aquí: {lista}"
+)
+
+# Ayuda de cada paso de PASOS_ACTIVAR (1 a 4). Son iguales en todos los bancos; cambia el nombre del menú.
+AYUDA_PASO = {
+    1: "Si no lo ves, busca «CoDi» en el buscador de la app, si tiene. Si tampoco aparece, actualiza la app desde la "
+       "tienda de tu celular y vuelve a entrar.",
+    2: "Si te marca error al activarlo, cierra la app por completo, vuelve a entrar e inténtalo otra vez.",
+    3: "Revisa que pongas este mismo celular con el que me escribes. Si el código no te llega, revisa que tengas señal "
+       "y pide que te lo reenvíen desde la app.",
+    4: "Si no te deja elegir la cuenta, revisa en la app que esa cuenta esté activa y que sea tuya.",
+}
+
+ATORADO_PASO = "Vamos con el paso {n} en {banco}: {paso}\n{ayuda}"
+ATORADO_TODOS = "Te ayudo con {banco}. Revisa en qué paso vas:"
+ATORADO_CIERRE_PASO = "Cuando lo tengas activo, avísame y te mando el cobro de prueba."
+ATORADO_CIERRE_TODOS = "Dime en qué número te quedaste y te digo qué hacer."
+
+NO_QUIERE = (
+    "Va, sin problema: no te vuelvo a escribir de CoDi. Si quieres, te mando una liga de pago por transferencia o "
+    "tarjeta, y tu lugar en el colegio queda igual."
+)

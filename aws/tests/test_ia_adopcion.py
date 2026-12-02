@@ -250,23 +250,28 @@ class PruebasRespaldo(unittest.TestCase):
             self.assertEqual(ad.respaldo(texto, 1), responder_banco(texto, 1))
 
     def test_sin_banco_en_el_texto_no_afirma_que_el_banco_no_aparece(self):
-        for texto in ("no sé, ¿es seguro?", "ya no quiero", "no me sale", "tengo banco patito"):
+        # Hito «activación»: «¿es seguro?», «no me sale» y «ya no quiero» ya tienen su plantilla (test_respaldo_reglas.py);
+        # lo de e7d45f5 sigue: sin banco en el texto nunca dice «no aparece» ni manda cobro de prueba.
+        for texto, paso in (("no sé, ¿es seguro?", "preguntar_banco"), ("ya no quiero", "no_quiere"),
+                            ("no me sale", "preguntar_banco"), ("tengo banco patito", "preguntar_banco")):
             r = ad.atender(texto, None, 1, "Colegio Aurora (demo)")
-            self.assertEqual(r["paso"], "preguntar_banco", texto)
-            self.assertEqual(r["mensaje"], ad.SIN_BANCO)
+            self.assertEqual(r["paso"], paso, texto)
             self.assertNotIn("Ese banco no aparece", r["mensaje"])
             self.assertNotIn("cobroPruebaMXN", r)
+        self.assertEqual(ad.atender("tengo banco patito", None, 1, "Colegio Aurora (demo)")["mensaje"], ad.SIN_BANCO)
         self.assertIn(LISTA_OFICIAL, ad.SIN_BANCO)
         self.assertNotRegex(ad.SIN_BANCO, r"\$|\d{3,}")
 
     def test_sin_banco_en_el_texto_sigue_con_el_banco_que_ya_habia_dicho(self):
         r = ad.atender("no sé, ¿es seguro?", None, 1, "Colegio Aurora (demo)", "Banorte")
-        self.assertEqual({k: v for k, v in r.items() if k not in ("interpretacion", "fuente")},
-                         responder_banco("Banorte", 1))
+        banorte = responder_banco("Banorte", 1)
+        # Hito «activación»: primero contesta la duda y luego sigue igual que responder_banco con ese banco.
+        self.assertEqual({k: v for k, v in r.items() if k not in ("interpretacion", "fuente", "mensaje")},
+                         {k: v for k, v in banorte.items() if k != "mensaje"})
+        self.assertTrue(r["mensaje"].endswith(banorte["mensaje"]))
         self.assertEqual(r["paso"], "activar")
         # un banco previo que no es del catálogo no cuenta
-        self.assertEqual(ad.atender("ya no quiero", None, 1, "Colegio Aurora (demo)", "Banco Patito")["mensaje"],
-                         ad.SIN_BANCO)
+        self.assertEqual(ad.atender("ok", None, 1, "Colegio Aurora (demo)", "Banco Patito")["mensaje"], ad.SIN_BANCO)
 
     def test_si_el_modelo_entendio_un_banco_fuera_de_la_lista_y_luego_falla_se_le_dice(self):
         r = atender("tengo banco patito", GrokFalso(interp(None, intencion="dice_banco"), OSError("sin red")))
