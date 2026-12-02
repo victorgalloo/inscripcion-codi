@@ -58,7 +58,7 @@ final class Paga_Con_Codi_Formulario {
 		register_block_type(
 			'paga-con-codi/boton',
 			array(
-				'api_version'     => 2,
+				'api_version'     => 3,
 				'editor_script'   => 'paga-con-codi-bloque',
 				'render_callback' => array( __CLASS__, 'render_bloque' ),
 				'attributes'      => array(

@@ -12,7 +12,7 @@
 	var useBlockProps = wp.blockEditor.useBlockProps;
 
 	wp.blocks.registerBlockType( 'paga-con-codi/boton', {
-		apiVersion: 2,
+		apiVersion: 3,
 		title: __( 'Paga con CoDi', 'paga-con-codi' ),
 		description: __( 'Botón para cobrar con CoDi: solicitud a la app del banco o QR.', 'paga-con-codi' ),
 		category: 'widgets',

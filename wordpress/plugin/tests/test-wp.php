@@ -179,3 +179,24 @@ prueba(
 		}
 	}
 );
+
+// Dobles del registro de bloques (solo para la prueba de abajo).
+function wp_register_script( $h, $src = '', $deps = array(), $ver = false, $pie = false ) { $GLOBALS['wp_dobles']['registrados'][ $h ] = $deps; }
+function wp_set_script_translations( $h, $dominio, $ruta = '' ) {}
+function register_block_type( $nombre, $args = array() ) { $GLOBALS['wp_dobles']['bloques'][ $nombre ] = $args; }
+
+prueba(
+	'bloque_con_api_3_en_php_y_en_js',
+	function () {
+		// En WordPress 6.9+ un bloque con apiVersion 2 o menor avisa «deprecated» en la consola del editor (visto en el
+		// banco de wordpress/pruebas-wp con WordPress 7.1.5). Debe ser 3 en el registro del servidor y en el del editor.
+		Paga_Con_Codi_Formulario::bloque();
+		$b = $GLOBALS['wp_dobles']['bloques']['paga-con-codi/boton'];
+		igual( 3, $b['api_version'] );
+		igual( 'paga-con-codi-bloque', $b['editor_script'] );
+		verdad( in_array( 'wp-block-editor', $GLOBALS['wp_dobles']['registrados']['paga-con-codi-bloque'], true ) );
+		$js = file_get_contents( PAGA_CON_CODI_DIR . 'assets/js/bloque.js' );
+		verdad( 1 === preg_match_all( '/apiVersion:\s*(\d+)/', $js, $m ) && '3' === $m[1][0], 'apiVersion del JS: ' . implode( ',', $m[1] ) );
+		verdad( false !== strpos( $js, 'useBlockProps(' ), 'API 3 necesita useBlockProps' );
+	}
+);
