@@ -1,4 +1,4 @@
-// Demo «Inscripción con CoDi». Sin frameworks: el estado del CRM vive en el Worker
+// Demo «Inscrito». Sin frameworks: el estado del CRM vive en el Worker
 // (Durable Object) y esta página solo lo dibuja. La conversación es un guion fijo.
 
 const $ = (s) => document.querySelector(s);
