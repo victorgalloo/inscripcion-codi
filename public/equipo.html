@@ -61,7 +61,11 @@
       grid-area: actividad; padding: 24px 16px; min-width: 0;
       position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto;
     }
-    footer { grid-area: pie; border-top: 1px solid var(--linea); padding: 16px 24px; font-size: 16px; }
+    /* Encima de las dos columnas fijas: al llegar al final, la de actividad tapaba la liga del aviso de privacidad. */
+    footer {
+      grid-area: pie; border-top: 1px solid var(--linea); padding: 16px 24px; font-size: 16px;
+      position: relative; z-index: 1; background: var(--lienzo);
+    }
 
     .marca strong { display: block; font-size: 18px; }
     .marca span { display: block; }
