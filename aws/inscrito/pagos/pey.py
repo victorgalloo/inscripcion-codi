@@ -116,8 +116,10 @@ class PagosCoDiPey:
             tx = next((t for t in (r.get("items") or []) if t.get("status") == "PAID"), None)
         if not tx or tx.get("status") != "PAID":
             return {"estado": "PENDIENTE"}
+        meta = tx.get("metadata") or {}
         return _sin_nulos({"estado": "PAGADO", "transaccionId": tx.get("id"), "montoMXN": tx.get("amount"),
-                           "pagadoEn": tx.get("datePaid"), "claveRastreo": (tx.get("metadata") or {}).get("trackingKey")})
+                           "referencia": str(meta["numRef"]) if meta.get("numRef") is not None else None,
+                           "pagadoEn": tx.get("datePaid"), "claveRastreo": meta.get("trackingKey")})
 
     def interpretar_webhook(self, payload: Any) -> PagoRecibido:
         return interpretar_evento_pey(payload)

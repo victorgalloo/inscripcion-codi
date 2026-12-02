@@ -17,6 +17,7 @@ El almacén es el tablero (tablero.py) o `AlmacenMemoria` en las pruebas.
 from __future__ import annotations
 
 import copy
+import math
 import re
 import time
 import unicodedata
@@ -421,8 +422,10 @@ def _buscar_y_verificar(busqueda: str, escuela: str, almacen: AlmacenAgente, pag
                 pago = {
                     "medio": c["medio"], "transaccionId": tx,
                     **({"cobroId": c["id"]} if c["medio"] == "qr" else {}),
-                    "montoMXN": est["montoMXN"] if est.get("montoMXN") is not None else c["montoMXN"],
-                    "referencia": c["referencia"], "concepto": c["concepto"],
+                    # Monto y referencia salen del proveedor. Sin monto, NaN manda el pago a revisión (igual que
+                    # vencimiento.py): nunca se copia el monto del cobro local.
+                    "montoMXN": est["montoMXN"] if est.get("montoMXN") is not None else math.nan,
+                    "referencia": est.get("referencia") or c["referencia"], "concepto": c["concepto"],
                     "pagadoEn": est["pagadoEn"] if est.get("pagadoEn") is not None else ahora_ms() // 1000,
                     **({"claveRastreo": est["claveRastreo"]} if est.get("claveRastreo") is not None else {}),
                     "metadatos": {"escuelaId": escuela, "leadId": encontrado["id"]},

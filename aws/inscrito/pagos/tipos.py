@@ -85,6 +85,7 @@ class EstadoCobro(TypedDict, total=False):
     estado: Literal["PENDIENTE", "PAGADO"]
     transaccionId: str
     montoMXN: float
+    referencia: str  # metadata.numRef de pey, si viene
     pagadoEn: int
     claveRastreo: str
 

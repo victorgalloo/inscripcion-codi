@@ -43,7 +43,7 @@ def revisar_vencimiento(lead: Lead, pagos: Any, ahora: int) -> dict[str, Any]:
             "cobroId": c["id"] if c["medio"] == "qr" else None,
             # Si el proveedor no reporta monto, NaN hace que la conciliación lo mande a revisión.
             "montoMXN": e["montoMXN"] if e.get("montoMXN") is not None else math.nan,
-            "referencia": c["referencia"],
+            "referencia": e.get("referencia") or c["referencia"],
             "concepto": c["concepto"],
             "pagadoEn": e["pagadoEn"] if e.get("pagadoEn") is not None else ahora,
             "claveRastreo": e.get("claveRastreo"),
