@@ -1,92 +1,96 @@
 # Entrega · 2 · Instrucciones para probar el proyecto (máximo 1000 palabras)
 
-Borrador 1 · 1-dic-2026. Solo cuenta lo que está entre las dos marcas. Cada paso se corrió el 1-dic contra la rama
-`hackaton` en local (`npm run dev`). La demo pública se actualizó el 1-dic (commit b012898): trae la pestaña
-Colegiaturas, la puerta para agentes y el nombre «Inscrito»; ahí se corrió la parte D. Lo que va entre ⟦ ⟧ falta.
+Borrador 2 · 4-dic-2026. Solo cuenta lo que está entre las dos marcas. Desde el 4-dic las instrucciones apuntan a la
+demo de AWS (la que se entrega) y cada paso se corrió ahí, con clics en navegador (A a D) y con `curl` (E). Lo que va
+entre ⟦ ⟧ falta. El borrador 1 (demo de Cloudflare) está en el historial de git.
 
 <!-- inicio -->
-**Demo:** https://inscripcion-codi.noisy-shape-4fc9.workers.dev
-No pide registro. Todos los datos son ficticios y la demo no mueve dinero: el chat de WhatsApp y la app del banco son simulados en pantalla. El cobro real con CoDi está en el video y en la parte E.
+**Demo:** https://hackathoncodi.superleads.mx
+**Panel del colegio:** https://hackathoncodibackend.superleads.mx
+No pide registro. Todos los datos son ficticios y la demo no mueve dinero: el WhatsApp y la app del banco son simulados en pantalla. El cobro real con CoDi está en el video y en la parte F.
 
-Arriba hay tres pestañas. El orden que recomendamos:
+Arriba hay cuatro pestañas. El orden que recomendamos:
 
-**A. Adopción y cobranza (pestaña «Colegiaturas», 2 minutos)**
+**A. Adopción: que las familias se registren en CoDi (pestaña «Adopción», 2 minutos)**
 
-1. Toca **Cargar familias de ejemplo**. Aparecen tres familias con su colegiatura del mes.
-2. Elige una que diga **Sin CoDi** y toca **⏩ Adelantar al siguiente paso**. El agente de adopción le manda la guía para activar CoDi en su banco.
-3. Toca **La familia activó CoDi**. La etiqueta cambia a **CoDi activo** y sube el contador «familias con CoDi».
-4. Sigue adelantando: aviso tres días antes, aviso de víspera y, el día de pago a las 9:00, **push CoDi + WhatsApp**.
-5. Toca **La familia acepta en su banco**. La familia queda pagada y el resumen suma lo cobrado, con comisión $0.
-6. Con otra familia no aceptes y sigue adelantando: push nuevo a las 18:00, push y QR al día siguiente, último recordatorio al día 3 y, al día 5, el caso pasa al colegio y el agente deja de insistir.
+1. Ya aparecen seis familias de ejemplo y, arriba, el embudo: contactadas → activando CoDi → registradas en CoDi → primer cobro. Si no aparecen, toca **Cargar familias de ejemplo**.
+2. Elige **Familia Ibarra** (Activando CoDi, se atoró en un paso) y toca **¿Es seguro?**. Contesta el agente de soporte; a la derecha se ve qué entendió (intención, banco, paso, duda) y quién lo escribió.
+3. Toca **Pagó el cobro de prueba**. La familia pasa a **Registrada en CoDi** y el agente le pregunta si quiere recibir su colegiatura como solicitud CoDi. Toca **Sí**: queda anotado su consentimiento. **Ya no quiero** lo retira.
+4. Elige **Familia Quintero** y escribe tu propia frase, por ejemplo «no me sale el paso 2 en BBVA». El agente reconoce el banco y le manda la guía de ese banco.
+5. **Siguiente paso del agente** corre el seguimiento (recordatorio, cambio de agente).
 
-**B. Inscripción en el chat (pestaña «Inscripción», 1 minuto)**
+**B. Cobranza (pestaña «Colegiaturas», 2 minutos)**
 
-1. Toca las respuestas de la familia en el chat hasta confirmar el monto.
-2. Cuando aparezca la notificación del banco, ábrela y toca **Aceptar**.
-3. La tarjeta pasa a **Inscrito · Pagado**. En «Eventos del servidor» se ve la cadena completa: `webhook … firma ✓ · monto y ref ✓`, la factura timbrada y los avisos al colegio y a la familia.
-4. Para ver el respaldo, repite con **Rechazar**: el agente manda un QR CoDi con referencia nueva. Con **(Demo) No contesto y pasan los 30 min** se ve el vencimiento: el servidor consulta el estado del cobro y ofrece uno nuevo.
+Cada toque de **⏩ Adelantar al siguiente paso** corre el siguiente paso del calendario.
 
-Opcional: toca **📲 Recibe el aviso en tu celular** y escanea el QR para recibir en tu teléfono el aviso que le llega al colegio.
+1. **Mateo** dice **Sin CoDi · solo mensajes**: adelanta y el agente de adopción le manda la guía. Toca **La familia activó CoDi**: sin su sí sigue con solo mensajes. Toca **La familia dice que sí al cobro por CoDi** y su calendario cambia a push CoDi.
+2. Con **Sofía** adelanta: aviso tres días antes, aviso de víspera y, el día de pago a las 9:00, **push CoDi + WhatsApp**. Toca **La familia acepta en su banco**: queda pagada y el resumen suma lo cobrado, con comisión $0.
+3. Con otra familia no aceptes y sigue adelantando: push nuevo a las 18:00, push y QR al día siguiente, liga de pago al día 3 y, al día 5, el caso pasa al colegio.
 
-**C. Cobrar a un contacto (pestaña «Cobrar a un contacto», 1 minuto)**
+**C. Inscripción en el chat (pestaña «Inscripción», 1 minuto)**
 
-Toca **Cobrar a un contacto** y luego **📋 Cobrar con CoDi**. Llena monto y concepto, elige a Mariana y toca **Enviar cobro**. En el celular de la derecha abre la notificación del banco y toca **Pagar**. El chat de caja dice «✅ … pagó».
+1. Toca las respuestas de la familia hasta confirmar el monto.
+2. Abre la notificación del banco y toca **Aceptar**.
+3. La tarjeta pasa a **Inscrito · Pagado**. En «Eventos del servidor» se ve la cadena: `Webhook … firma ✓ · monto y ref ✓ · conciliado`, la factura timbrada y los avisos al colegio y a la familia.
 
-**D. Cuando quien inscribe es un agente de IA (terminal, 1 minuto)**
+La pestaña **Cobrar a un contacto** hace lo mismo para cualquier cobro del colegio desde un formulario.
+
+**D. El panel del colegio (1 minuto)**
+
+En https://hackathoncodibackend.superleads.mx se ve al equipo de agentes (campaña, seguimiento, soporte, cobranza, conciliación, facturación y admisiones) con su estado, y a las familias en un tablero por etapa. Los botones de **Mueve la demostración** hacen que una familia conteste, se atore, llegue el día de la colegiatura o entre un pago.
+
+**E. Cuando quien inscribe es un agente de IA (terminal, 1 minuto)**
 
 ```bash
-DEMO=https://inscripcion-codi.noisy-shape-4fc9.workers.dev
+DEMO=https://hackathoncodi.superleads.mx
+UA='User-Agent: Mozilla/5.0'
 
 # 1. La oferta del colegio, legible por agentes
-curl -s $DEMO/agente/oferta.json
+curl -s -H "$UA" $DEMO/agente/oferta.json
 
 # 2. Pedir el lugar: responde 402 con el cobro CoDi en pesos
-curl -s -i -X POST $DEMO/api/agente/apartar \
+curl -s -i -H "$UA" -X POST $DEMO/api/agente/apartar \
   -H 'Content-Type: application/json' -d '{"programa":"1-primaria"}'
 
 # 3. En la demo, la aprobación de la familia en su banco se simula así
-curl -s -X POST $DEMO/api/demo/aceptar \
+curl -s -H "$UA" -X POST $DEMO/api/demo/aceptar \
   -H 'Content-Type: application/json' -d '{"payment_token":"<payment_token del paso 2>"}'
 
 # 4. Consultar otra vez: responde 200 con "status": "inscrito"
-curl -s -i $DEMO/api/agente/apartar/<payment_token>
+curl -s -i -H "$UA" $DEMO/api/agente/apartar/<payment_token>
 ```
 
-**E. El cobro real**
+**F. El cobro real**
 
-⟦Pendiente: liga del servicio conectado al API de pey en producción con la cuenta propia del equipo, monto del cobro de prueba y a qué celular llega el push. Hoy existe un servicio de pruebas que cobra $0.01 a la cuenta de pruebas que publica pey; lo pagado ahí no se devuelve.⟧
+⟦Pendiente: liga del servicio conectado al API de pey en producción, monto del cobro de prueba y a qué celular llega el push.⟧
 
 El video muestra ese cobro de punta a punta: `POST /codi/pn`, la solicitud en la app del banco, el webhook firmado y el pago conciliado con su clave de rastreo.
 
-**F. Correrlo y revisar el código**
+**G. Revisar el código**
 
-Repositorio: https://github.com/victorgalloo/inscripcion-codi (rama `hackaton`). Requiere Node 22.18 o superior.
+Repositorio: https://github.com/victorgalloo/inscripcion-codi, rama `hackaton-aws` (Python 3.12, AWS CDK).
 
 ```bash
-npm ci
-node -e "console.log('CODI_WEBHOOK_SECRET=whsec_'+require('crypto').randomBytes(32).toString('base64'))" > .dev.vars
-npm run dev      # http://localhost:8787
-npm run check    # tipos + 130 pruebas + empaquetado
+bash aws/check.sh    # pruebas + cdk synth del stack
 ```
 
-⟦La versión sobre AWS (CDK, Lambda y API Gateway en Python, DynamoDB) está en la rama `hackaton-aws`: `bash aws/check.sh` corre 181 pruebas y arma el stack. Falta desplegarla.⟧
+Dónde mirar, en `aws/inscrito/`:
 
-Dónde mirar:
-
-- `src/pagos/pey.ts`: cliente del API de pey (push, QR y consulta de transacción).
-- `src/webhooks.ts` y `src/conciliacion.ts`: firma, repetidos y comparación de monto y referencia.
-- `src/vencimiento.ts`: qué pasa cuando un cobro vence o se rechaza.
-- `src/activacion.ts`: agente de adopción. `src/cobranza.ts`: agente de cobranza. `src/facturador.ts`: agente de facturación.
-- `src/agente.ts`: la oferta para agentes y el flujo 402.
+- `pagos/`: cliente del API de pey (push, QR y consulta de transacción).
+- `webhooks.py` y `conciliacion.py`: firma, repetidos y comparación de monto y referencia.
+- `vencimiento.py`: qué pasa cuando un cobro vence o se rechaza.
+- `activacion.py` y `embudo.py`: agentes de adopción. `cobranza.py`: agente de cobranza. `facturador.py`: agente de facturación.
+- `agente.py`: la oferta para agentes y el flujo 402.
 
 **Qué es real y qué es simulado en la demo**
 
 | Pieza | Estado |
 |---|---|
-| Servidor, tablero, webhooks firmados, conciliación, vencimientos y calendario de cobranza | Real |
+| Servidor, panel, webhooks firmados, conciliación, vencimientos y calendario de cobranza | Real (AWS Lambda y DynamoDB) |
 | Aviso al celular del colegio | Real |
-| Cobro CoDi en la demo pública | Simulado: un proveedor de pruebas genera el cobro y el webhook, que se entrega firmado por HTTP |
-| Chat de WhatsApp y app del banco | Simulados en pantalla |
+| Cobro CoDi en la demo pública | Simulado: un proveedor de pruebas genera el cobro y el webhook firmado |
+| WhatsApp y app del banco | Simulados en pantalla |
+| Mensajes de los agentes | Respuestas preparadas; los montos y ligas nunca los escribe un modelo |
 | Factura | Lógica real; timbrado simulado, sin validez fiscal |
 | Colegio, familias, montos y celulares | Ficticios |
 <!-- fin -->
@@ -101,3 +105,17 @@ Dónde mirar:
 | F | `npm run check` | 130 pruebas en verde |
 | C, E | — | Sin correr: C no se tocó; E no existe todavía |
 | Demo pública (1-dic, 22:14, commit b012898) | `GET /`, `/api/config`, `/llms.txt`, `/agente/oferta.json`; parte D completa | 200 en las cuatro; dice «Inscrito» y trae la pestaña Colegiaturas; D: 402 → aceptar 200 → 200 con `status: inscrito`. A, B y C no se corrieron en la pública |
+
+## Comprobado el 4-dic en la demo de AWS (https://hackathoncodi.superleads.mx, publicada en `0880afa`)
+
+| Parte | Qué se corrió | Resultado |
+|---|---|---|
+| A | Navegador a 1440 px: Ibarra → «¿Es seguro?» → «Pagó el cobro de prueba» → «Sí»; Quintero → frase libre | Soporte contesta la duda; Ibarra pasa a «Registrada en CoDi» con «Dijo que sí»; embudo de 3 a 4 registradas; frase libre: banco BBVA y su guía |
+| B | Navegador: Mateo adelantar → activó → dice que sí; Sofía adelantar ×3 → acepta | Mateo «sin su sí: solo mensajes» y luego push; Sofía pagada al primer push, $4,700 cobrados (pronto pago), comisión $0 |
+| C | Navegador: dos respuestas → banner del banco → Aceptar | «Inscrito · Pagado», webhook firma ✓ monto y ref ✓, factura timbrada, dos avisos HTTP 200 |
+| D | Navegador: carga del panel | 7 agentes con estado y embudo; los botones no se tocaron hoy (probados el 2-dic) |
+| E | `curl` pasos 1 a 4 | 200 → 402 (`www-authenticate: x402-codi … amount="4850"`) → 402 → aceptar 200 → 200 `status: inscrito` |
+| Cobrar a un contacto, G | — | Sin correr hoy (`aws/check.sh`: 343 pruebas + synth el 2-dic, en el cierre del hito 8) |
+| Errores de consola | las tres pasadas | 0 |
+
+Sin el encabezado `User-Agent` de navegador, el nombre propio contesta 403 (lo pone Cloudflare): por eso va en la parte E.

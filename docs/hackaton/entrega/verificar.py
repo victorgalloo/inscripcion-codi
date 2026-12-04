@@ -19,7 +19,7 @@ from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
 GUION = AQUI.parent / "guion-video.md"
-DEMO = "https://inscripcion-codi.noisy-shape-4fc9.workers.dev"
+DEMO = "https://hackathoncodi.superleads.mx"  # demo de AWS (la que se entrega desde el 4-dic)
 REPO = "https://github.com/victorgalloo/inscripcion-codi"
 
 PIEZAS = [
@@ -130,8 +130,8 @@ def main() -> int:
         for camino, para in [
             ("/", "abre"),
             ("/api/config", "servidor"),
-            ("/agente/oferta.json", "parte D de las instrucciones"),
-            ("/llms.txt", "parte D de las instrucciones"),
+            ("/agente/oferta.json", "parte E de las instrucciones"),
+            ("/llms.txt", "parte E de las instrucciones"),
         ]:
             codigo, cuerpo = traer(DEMO + camino)
             anota(codigo == 200, f"Demo {camino}", f"HTTP {codigo} ({para})")
@@ -146,10 +146,13 @@ def main() -> int:
         if not portada:
             anota(False, "Demo: portada", "no se pudo leer; pestañas y nombre sin revisar")
         else:
-            hay = "tab-colegiaturas" in portada
-            anota(hay, "Demo: pestaña Colegiaturas", "está" if hay else "no está (parte A)")
+            for pestana, nombre, parte in [("tab-adopcion", "Adopción", "A"), ("tab-colegiaturas", "Colegiaturas", "B")]:
+                hay = pestana in portada
+                anota(hay, f"Demo: pestaña {nombre}", "está" if hay else f"no está (parte {parte})")
             viejo = re.search(r"inscripci[oó]n con codi", portada, re.I)
             anota(not viejo, "Demo: nombre en pantalla", "dice «Inscripción con CoDi» (§6.8)" if viejo else "bien")
+        codigo, _ = traer(DEMO + "/equipo")
+        anota(codigo == 200, "Demo /equipo", f"HTTP {codigo} (panel del colegio)")
         codigo, _ = traer(REPO)
         anota(codigo == 200, "Repositorio", f"HTTP {codigo}")
 

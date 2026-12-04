@@ -12,11 +12,11 @@ entre ⟦ ⟧ depende de algo que todavía no pasa.
 **Componentes de terceros.**
 
 - **API de pey** (CoDi): cobros por push y por QR, consulta de transacciones y webhooks.
-- ⟦**Cloudflare Workers y Durable Objects**: donde corre la demo pública.⟧
-- ⟦**AWS** (CDK, Lambda, API Gateway, DynamoDB, S3, CloudFront, Secrets Manager y EventBridge): donde corre la versión en Python.⟧
-- **ntfy** (servidor público ntfy.envs.net): avisos al celular del colegio.
+- **AWS** (CDK, Lambda, API Gateway, DynamoDB, S3, CloudFront, Secrets Manager y EventBridge): donde corre la demo pública, en Python.
+- **Cloudflare Workers**: pone los nombres de la demo (hackathoncodi.superleads.mx) frente a AWS. La primera versión, en TypeScript con Durable Objects, también corre ahí.
+- **ntfy** (servidor público ntfy.sh): avisos al celular del colegio.
 - **qrcode-generator** (licencia MIT): dibuja el QR en pantalla.
-- ⟦**cryptography**, **boto3** y **aws-cdk-lib**: bibliotecas de la versión en Python.⟧
+- **cryptography**, **boto3** y **aws-cdk-lib**: bibliotecas de la versión en Python.
 - **Standard Webhooks**: la especificación con la que se verifican las firmas; la verificación está escrita por el equipo.
 - **WhatsApp Flows** (Meta): el formulario de «Cobrar a un contacto» sigue ese formato. En la demo el chat es simulado; no se envían mensajes reales.
 - **x402**: el flujo `HTTP 402` está inspirado en ese patrón; no usa su código ni mueve criptomonedas.
@@ -33,7 +33,7 @@ entre ⟦ ⟧ depende de algo que todavía no pasa.
 
 | Punto | Qué falta saber |
 |---|---|
-| Dónde corre | Se deja solo la línea que aplique: Cloudflare, AWS o las dos, según qué esté publicado el 12-dic |
+| Dónde corre | Resuelto el 4-dic: la demo que se entrega es la de AWS (publicada el 1-dic, nombre propio desde el 2-dic); Cloudflare queda por los nombres y la primera versión |
 | Grok | Entra solo si queda conectado; si no, se borra la línea |
 | Asistentes de IA | Confirmado por Victor el 1-dic: se declaran Claude Code y Kiro |
 | Otros concursos | Confirmado por Victor el 1-dic: no está en ningún otro |
