@@ -134,6 +134,21 @@ def validar_modo_real(monto_prueba: object, beneficiario: object) -> None:
         raise ValueError("con proveedor=pey hace falta -c beneficiario=\"<titular de la CLABE>\"")
 
 
+# Servicio aparte (p. ej. «InscritoReal», el cobro real de la entrega, `-c stack=InscritoReal`): mismo código con su
+# propio secreto, tabla y CloudFront, para que la demo simulada «Inscrito» siga con su recorrido completo.
+STACK_PRINCIPAL = "Inscrito"
+STACK_RE = re.compile(r"^Inscrito[A-Z][A-Za-z0-9]{1,30}$")
+
+
+def nombre_secreto(id_: str) -> str:
+    """«Inscrito» → `inscrito/pey` (el de siempre); «InscritoReal» → `inscritoreal/pey`. Otro nombre rompe el synth."""
+    if id_ == STACK_PRINCIPAL:
+        return "inscrito/pey"
+    if not STACK_RE.match(id_ or ""):
+        raise ValueError(f"nombre de stack inválido: {id_!r} (Inscrito o Inscrito<Nombre>)")
+    return f"{id_.lower()}/pey"
+
+
 @jsii.implements(ILocalBundling)
 class PipLocal:
     """Arma la capa con el pip local (ruedas manylinux de arm64 para Python 3.12), sin Docker. Si pip falla,
@@ -151,6 +166,7 @@ class PipLocal:
 class InscritoStack(Stack):
     def __init__(self, scope: Construct, id_: str, **kwargs) -> None:
         super().__init__(scope, id_, **kwargs)
+        principal = id_ == STACK_PRINCIPAL
         proveedor = self.node.try_get_context("proveedor") or "mock"
         if proveedor not in ("mock", "pey"):
             raise ValueError("proveedor debe ser mock o pey")
@@ -177,7 +193,7 @@ class InscritoStack(Stack):
 
         secreto = secretsmanager.Secret(
             self, "SecretoPey",
-            secret_name="inscrito/pey",
+            secret_name=nombre_secreto(id_),
             description="Secretos de Inscrito. webhookSecret (Standard Webhooks; en modo mock firma los webhooks "
                         "simulados) se genera; lo demás se carga a mano: peyApiKey, bankAccountId, celularPrueba, "
                         "ntfyToken, waFlowPrivateKey, waAppSecret, facturacionApiKey, facturacionWebhookSecret, "
@@ -288,7 +304,9 @@ class InscritoStack(Stack):
         )
         host = cloudfront.Function(
             self, "HostPublico",
-            code=cloudfront.FunctionCode.from_inline(funcion_host(dominios_de_contexto(self.node.try_get_context("dominios")))),
+            # Los nombres propios son de la demo principal: un servicio aparte solo vive en su dominio de CloudFront.
+            code=cloudfront.FunctionCode.from_inline(funcion_host(
+                dominios_de_contexto(self.node.try_get_context("dominios")) if principal else [])),
             runtime=cloudfront.FunctionRuntime.JS_2_0,
             comment="Copia el Host público a x-host-publico para la Lambda de Inscrito",
         )

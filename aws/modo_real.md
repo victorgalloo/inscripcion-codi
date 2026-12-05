@@ -8,6 +8,25 @@ portal.pey.mx → Finanzas → CoDi. Nada de esto llama a pey ni crea cobros por
 Comprobación automática (solo lectura): `python3 aws/modo_real_check.py <UrlSitio>`. Pruebas:
 `aws/tests/test_modo_real.py`.
 
+## Servicio aparte para el cobro real (decisión del 4-dic-2026)
+
+En modo pey se apagan los botones simulados (lista de abajo), o sea el recorrido de adopción y colegiaturas que ve el
+jurado. Por eso el cobro real va en un **stack aparte**, «InscritoReal», y la demo «Inscrito» se queda en simulado:
+
+    cd aws/infra && AWS_PROFILE=hermes-admin AWS_REGION=us-east-1 JSII_RUNTIME_PACKAGE_CACHE=disabled \
+      npx -y aws-cdk@2 deploy InscritoReal --app "$HOME/.cache/inscrito-venv/bin/python app.py" \
+      -c stack=InscritoReal -c proveedor=pey -c montoPrueba=0.01 -c beneficiario="<titular de la CLABE>" \
+      --require-approval never
+
+- Secreto propio `inscritoreal/pey` (el de la demo, `inscrito/pey`, no se toca), tabla, Lambdas y CloudFront propios.
+- Sin nombres propios: solo su dominio de CloudFront (la lista `dominios` es de la demo principal).
+- El synth acepta solo «Inscrito» o «Inscrito<Nombre>»; otro nombre falla.
+- Después del primer deploy: cargar `peyApiKey`, `webhookSecret` (el `whsec_…` del webhook de pey que apunte a
+  `<UrlSitio>/webhooks/codi` de este stack), `bankAccountId` y `celularPrueba` en `inscritoreal/pey`, forzar
+  contenedores nuevos y correr `python3 aws/modo_real_check.py <UrlSitio>`.
+- Desplegarlo cuesta $0.40 al mes por secreto y $0.01 por cobro: necesita el sí de Victor
+  («CoDi cobra con la cuenta de prueba»).
+
 ## Qué cambia con `-c proveedor=pey`
 
 Revisado contra `inscrito/pagos/pey.py`, `inscrito/modo.py`, `inscrito/api.py`, `inscrito/agente.py`,

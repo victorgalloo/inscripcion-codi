@@ -131,5 +131,44 @@ class PruebasStack(unittest.TestCase):
                                                             "Properties": Match.object_like({"Name": "inscrito/pey"})})
 
 
+@unittest.skipIf(cdk is None, "AVISO: sin aws-cdk-lib no hay synth; corre aws/check.sh (usa el venv)")
+class PruebasSegundoStack(unittest.TestCase):
+    """Servicio aparte en modo real (`-c stack=InscritoReal`): sus propios secreto, tabla y CloudFront, sin pisar la
+    demo simulada «Inscrito» ni su secreto `inscrito/pey`."""
+
+    def sintetiza(self, id_, extra=None):
+        sys.path.insert(0, INFRA)
+        from stack import InscritoStack  # noqa: PLC0415
+
+        with open(os.path.join(INFRA, "cdk.json")) as f:
+            contexto = json.load(f)["context"]
+        with tempfile.TemporaryDirectory() as salida:
+            app = cdk.App(outdir=salida, context={**contexto, **(extra or {}), "aws:cdk:bundling-stacks": []})
+            return Template.from_stack(InscritoStack(app, id_))
+
+    def test_el_segundo_stack_usa_su_propio_secreto_y_no_los_nombres_propios(self):
+        try:
+            t = self.sintetiza("InscritoReal", {"proveedor": "pey", "montoPrueba": "0.01", "beneficiario": "Titular"})
+        except Exception as e:  # noqa: BLE001
+            raise unittest.SkipTest(f"AVISO: no se pudo sintetizar sin red ({e})") from e
+        recursos = t.to_json()["Resources"].values()
+        nombres = sorted(r["Properties"].get("Name", "(generado)")
+                         for r in recursos if r["Type"] == "AWS::SecretsManager::Secret")
+        self.assertEqual(nombres, ["(generado)", "inscritoreal/pey"])
+        funciones = json.dumps([r["Properties"]["FunctionCode"] for r in recursos
+                                if r["Type"] == "AWS::CloudFront::Function"])
+        self.assertNotIn("hackathoncodi", funciones)
+
+    def test_nombre_de_stack_invalido_rompe_el_synth(self):
+        sys.path.insert(0, INFRA)
+        from stack import nombre_secreto  # noqa: PLC0415
+
+        self.assertEqual(nombre_secreto("Inscrito"), "inscrito/pey")
+        self.assertEqual(nombre_secreto("InscritoReal"), "inscritoreal/pey")
+        for malo in ("Real", "Inscrito-Real", "inscritoReal", "PagaConCodi", ""):
+            with self.assertRaises(ValueError, msg=malo):
+                nombre_secreto(malo)
+
+
 if __name__ == "__main__":
     unittest.main()
