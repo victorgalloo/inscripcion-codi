@@ -1,6 +1,6 @@
 # Entrega del hackatón · lo que se sube al portal
 
-Cierre de postulación: **10-dic 23:59**. Cierre de entregas: **12-dic 23:59** (hora del centro de México). Una
+Cierre único de postulación y entrega: **15-dic 23:59** (hora del centro de México; las reglas lo cambiaron el 8-dic, antes eran 10 y 12-dic). Meta del equipo: enviar el 12-dic. Una
 entrega sin alguna pieza obligatoria, o con la demo o el video caídos al cierre, cuenta como no entregada (§10).
 
 | # | Pieza | Regla | Archivo | Estado al 1-dic |

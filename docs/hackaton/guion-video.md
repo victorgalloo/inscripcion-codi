@@ -1,8 +1,11 @@
 # Inscrito · guion del video (≤ 3 min)
 
-Versión 2 · 1-dic-2026 (la 1 es del 27-nov). Regla del hackatón (§10): el video tiene que enseñar **un cobro CoDi
+Versión 3 · 8-dic-2026 (la 2 es del 1-dic, la 1 del 27-nov). Regla del hackatón (§10): el video tiene que enseñar **un cobro CoDi
 completo**, desde que se genera hasta que el proyecto reacciona. Aquí ese cobro es real (API de pey en producción) y
 aparece en la escena 3. Todo lo demás (familia, colegio, montos) es ficticio.
+
+Qué cambió en la versión 3: la escena 3 ya tiene toma real (push de $0.01 pagado el 7-dic, ver «Qué falta») y el
+cierre suma el mercado inmediato. La escena 5 marca lo que el código todavía no hace.
 
 Qué cambió en la versión 2: el peso va en la adopción. El video abre con que a CoDi le falta quien lo venda y el
 primer agente se presenta como un proceso comercial cuyo cierre es la familia registrada.
@@ -24,9 +27,9 @@ Voz en off en primera persona del equipo.
 | 2 | 0:50–1:05 | El embudo | Tablero: contactadas 300 · activando 41 · registradas 212, que sube a 213 | «El colegio ve el embudo completo. Y una vez registrada, el uso llega solo.» | Demo |
 | 3 | 1:05–1:50 | **Agente 2 · Cobranza** (el cobro real) | Tablero: 10 de diciembre, 9:00. El agente manda el push CoDi y el WhatsApp. **En vivo:** llega la solicitud al celular → Mariana acepta en su banco → el webhook firmado llega → la fila pasa a «Pagado» con clave de rastreo | «El día de pago, el segundo agente manda la solicitud de cobro directo al celular de la familia y un WhatsApp que la explica. Mariana acepta en su banco… y en segundos el colegio lo ve pagado, con su clave de rastreo. Nadie concilió nada.» | **Real**: `POST /codi/pn` en `api.pey.mx`, webhook `/webhooks/codi`, `GET /transaction/{id}` |
 | 4 | 1:50–2:05 | La decisión del agente | Otra familia no paga: 18:00 nuevo push · día siguiente push + QR · día 3 último recordatorio · día 5 aviso al colegio | «Si alguien no paga, el agente no insiste a ciegas: cambia de camino, del push al QR, y al quinto día le pasa el caso al colegio.» | Demo (`src/cobranza.ts`) |
-| 5 | 2:05–2:20 | **Agente 3 · Facturación** | En cuanto queda «Pagado»: factura de la colegiatura enviada por WhatsApp con PDF y XML | «En cuanto entra el pago, el tercer agente factura solo y se la manda a la familia. Nadie la pidió y nadie la capturó.» | Demo (`src/facturador.ts`) |
+| 5 | 2:05–2:20 | **Agente 3 · Facturación** | En cuanto queda «Pagado»: factura de la colegiatura enviada por WhatsApp con PDF y XML | «En cuanto entra el pago, el tercer agente factura solo y se la manda a la familia. Nadie la pidió y nadie la capturó.» | Demo (`src/facturador.ts`). ⟦Hoy el código factura la inscripción, no la colegiatura: se graba con el pago de la inscripción o se cumple antes⟧ |
 | 6 | 2:20–2:35 | Cuando quien llega es un agente | Un asistente de IA consulta `/agente/oferta.json`, pide el lugar y recibe `402` con el cobro CoDi; la familia aprueba en su banco; `200 Inscrito` | «Y si mañana quien inscribe es el asistente de IA de la familia, recibe un 402 en pesos con el cobro CoDi. La familia aprueba en su banco y el lugar queda apartado.» | Demo (`/api/agente/apartar`) |
-| 7 | 2:35–3:00 | Cierre | Diagrama: adopción → cobranza → conciliación → factura. Cifra: «un colegio de 300 alumnos = ~3,300 cobros CoDi al año». Lista del API: push, QR, webhooks, consulta de transacción | «Tres agentes, cero comisiones, y el dinero va directo del banco de la familia a la cuenta del colegio: nunca lo tocamos. Listo, ya quedó: está inscrito.» | Gráfico |
+| 7 | 2:35–3:00 | Cierre | Diagrama: adopción → cobranza → conciliación → factura. Cifras: «un colegio de 300 alumnos = ~3,300 cobros CoDi al año» y «más de 100 mil familias en los chats de SuperLeads». Lista del API: push, QR, webhooks, consulta de transacción | «Tres agentes, cero comisiones, y el dinero va directo del banco de la familia a la cuenta del colegio: nunca lo tocamos. Y el primer mercado ya está en WhatsApp: SuperLeads, donde trabaja el equipo, atiende las admisiones de casi 100 instituciones, con más de 100 mil familias en sus chats. Listo, ya quedó: está inscrito.» | Gráfico |
 
 ## Qué falta para poder grabarlo (revisado el 1-dic contra el código)
 1. **Embudo en el tablero** (escena 2): hoy solo existe el contador «familias con CoDi». Faltan «contactadas» y
@@ -35,9 +38,11 @@ Voz en off en primera persona del equipo.
    el cobro de prueba; todavía no contesta dudas libres.
 3. **Factura al pagar una colegiatura** (escena 5): hoy la factura sale al pagar la inscripción; al pagar una
    colegiatura no aparece.
-4. **Toma real del push en el celular** (escena 3): la de $0.01 ya funcionó el 24-nov; regrabarla con la pantalla
-   dividida.
-5. **El mismo cobro con la cuenta propia en producción**, para la entrega final.
+4. **Toma real del push en el celular** (escena 3): hecha el 7-dic. Push de $0.01 a la cuenta de prueba que publica
+   pey, pagado y conciliado por el aviso firmado; hay video del tablero y grabación del celular. Falta editarla en
+   pantalla dividida y tapar saldos, nombre, cuentas y notificaciones (la grabación no va al repo).
+5. **El mismo cobro con la cuenta propia en producción**, si se activa antes del envío; si no, pey autorizó por
+   escrito usar la cuenta de prueba (respuesta del 1-dic).
 6. **El nombre en pantalla:** resuelto el 1-dic; la demo ya dice «Inscrito» (regla §6.8).
 
 ## Reglas del guion
