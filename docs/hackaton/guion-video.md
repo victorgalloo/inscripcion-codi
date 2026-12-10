@@ -41,8 +41,9 @@ Voz en off en primera persona del equipo.
 3. **Factura al pagar una colegiatura** (escena 5): hoy la factura sale al pagar la inscripción; al pagar una
    colegiatura no aparece.
 4. **Toma real del push en el celular** (escena 3): hecha el 7-dic. Push de $0.01 a la cuenta de prueba que publica
-   pey, pagado y conciliado por el aviso firmado; hay video del tablero y grabación del celular. Falta editarla en
-   pantalla dividida y tapar saldos, nombre, cuentas y notificaciones (la grabación no va al repo).
+   pey, pagado y conciliado por el aviso firmado. Editada el 10-dic en pantalla dividida (celular + tablero, 34 s,
+   con un corte en la espera del inicio de sesión del banco), con saldos, nombre, cuentas, agenda y notificaciones
+   tapados. Falta ponerle la voz en off y montarla con las demás escenas (la toma no va al repo).
 5. **El mismo cobro con la cuenta propia en producción**, si se activa antes del envío; si no, pey autorizó por
    escrito usar la cuenta de prueba (respuesta del 1-dic).
 6. **El nombre en pantalla:** resuelto el 1-dic; la demo ya dice «Inscrito» (regla §6.8).
