@@ -92,7 +92,9 @@ function estado(c) {
 // Nombre de un paso: si ya se hizo, según lo que de verdad mandó; si falta, según el sí de hoy.
 function nombrePaso(c, t, nombre) {
   const hecho = c.mensajes.find((m) => m.tipo === t);
-  const push = hecho && hecho.medios.includes("qr") ? false : hecho?.medios.includes("push") || aceptaPush(c.plan);
+  // Si ya se hizo, manda lo que de verdad salió: D+1 y D+3 llevan push Y QR (antes se leían «sin push»); un QR
+  // sin push es que la familia lo pidió; un aviso sin cobro sigue el sí de la familia.
+  const push = hecho?.medios.includes("push") || (!hecho?.medios.includes("qr") && aceptaPush(c.plan));
   return !push && SIN_PUSH[t] ? SIN_PUSH[t] : nombre;
 }
 
