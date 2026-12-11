@@ -1,8 +1,10 @@
 # Inscrito · guion del video (≤ 3 min)
 
-Versión 4 · 9-dic-2026 (la 3 es del 8-dic, la 2 del 1-dic, la 1 del 27-nov). Regla del hackatón (§10): el video tiene que enseñar **un cobro CoDi
+Versión 5 · 10-dic-2026 (la 4 es del 9-dic, la 3 del 8-dic, la 2 del 1-dic, la 1 del 27-nov). Regla del hackatón (§10): el video tiene que enseñar **un cobro CoDi
 completo**, desde que se genera hasta que el proyecto reacciona. Aquí ese cobro es real (API de pey en producción) y
 aparece en la escena 3. Todo lo demás (familia, colegio, montos) es ficticio.
+
+Qué cambió en la versión 5: la escena 0 dice por qué ahora (desde octubre cobrar con tarjeta le cuesta a un colegio de 300 alumnos unos 100 mil pesos más al año) y dura 20 s en vez de 15 (speech v4).
 
 Qué cambió en la versión 4: la voz en off nombra el API de pey y sus piezas (solicitud al celular, QR, aviso firmado) y dice que la solicitud solo sale con consentimiento (speech v3).
 
@@ -24,8 +26,8 @@ Voz en off en primera persona del equipo.
 
 | # | Tiempo | Escena | Qué se ve | Voz en off | Real o demo |
 |---|---|---|---|---|---|
-| 0 | 0:00–0:15 | El problema | Chat de un colegio: «¿me pasa la CLABE?», foto de un comprobante borroso, hoja de conciliación | «CoDi cobra gratis y al instante, y ya está en la app de tu banco. Casi nadie lo usa. No porque falle: porque nadie lo vende. Nadie gana comisión por promoverlo, así que el colegio sigue cobrando con CLABE dictada y foto del comprobante.» | Grabación de pantalla |
-| 1 | 0:15–0:50 | **Agente 1 · Adopción** | WhatsApp: «¿Con qué banco pagas?» → Mariana contesta → pasos para activarlo en ESE banco → una duda de Mariana y su respuesta → cobro de prueba de $1 → «Listo, ya tienes CoDi» | «Inscrito pone a un equipo de agentes a hacer ese trabajo. El primero no cobra: vende el registro. Le pregunta a la familia su banco, le dice cómo activar CoDi en esa app, le resuelve las dudas en el mismo chat y le manda un cobro de prueba de un peso. Su única meta es que la familia quede registrada.» | Demo (`src/activacion.ts`) |
+| 0 | 0:00–0:20 | El problema | Chat de un colegio: «¿me pasa la CLABE?», foto de un comprobante borroso, hoja de conciliación | «CoDi cobra gratis y al instante, y ya está en la app de tu banco. Casi nadie lo usa, porque nadie lo vende. Y desde octubre, cobrar con tarjeta le cuesta a un colegio de 300 alumnos unos 100 mil pesos más al año. Por transferencia, concilia a mano con la foto del comprobante.» | Grabación de pantalla |
+| 1 | 0:20–0:50 | **Agente 1 · Adopción** | WhatsApp: «¿Con qué banco pagas?» → Mariana contesta → pasos para activarlo en ESE banco → una duda de Mariana y su respuesta → cobro de prueba de $1 → «Listo, ya tienes CoDi» | «Inscrito pone a un equipo de agentes a hacer ese trabajo. El primero no cobra: vende el registro. Le pregunta a la familia su banco, le dice cómo activar CoDi en esa app, le resuelve las dudas en el mismo chat y le manda un cobro de prueba de un peso. Su única meta es que la familia quede registrada.» | Demo (`src/activacion.ts`) |
 | 2 | 0:50–1:05 | El embudo | Tablero: contactadas 300 · activando 41 · registradas 212, que sube a 213 | «El colegio ve el embudo completo. Y una vez registrada, el uso llega solo.» | Demo |
 | 3 | 1:05–1:50 | **Agente 2 · Cobranza** (el cobro real) | Tablero: 10 de diciembre, 9:00. El agente manda el push CoDi y el WhatsApp. **En vivo:** llega la solicitud al celular → Mariana acepta en su banco → el webhook firmado llega → la fila pasa a «Pagado» con clave de rastreo | «El día de pago, el segundo agente le pide al API de pey una solicitud de cobro CoDi directa al celular de la familia, y le manda un WhatsApp que la explica. Mariana acepta en su banco, pey nos avisa con un mensaje firmado… y en segundos el colegio lo ve pagado, con su clave de rastreo. Nadie concilió nada. La solicitud al celular solo sale a quien ya aceptó pagar así; a los demás les llega un código QR.» | **Real**: `POST /codi/pn` en `api.pey.mx`, webhook `/webhooks/codi`, `GET /transaction/{id}` |
 | 4 | 1:50–2:05 | La decisión del agente | Otra familia no paga: 18:00 nuevo push · día siguiente push + QR · día 3 último recordatorio · día 5 aviso al colegio | «Si alguien no paga, el agente no insiste a ciegas: manda un cobro nuevo, ofrece el QR y al quinto día le pasa el caso al colegio.» | Demo (`src/cobranza.ts`) |
