@@ -26,7 +26,7 @@ La puerta de entrada es la inscripción: la familia pide informes y paga en la m
 
 Ya cobra de verdad: el 7 de diciembre, un push CoDi de $0.01 se pagó en 41 segundos y se concilió solo contra `api.pey.mx`, en la cuenta de prueba que pey autorizó. ⟦El video muestra ese cobro.⟧
 
-**Quién paga.** El colegio, solo por cada familia que queda registrada en CoDi; nunca una comisión por pago. Un colegio de 300 alumnos son hasta 3,300 cobros CoDi al año. El dinero va directo del banco de la familia al colegio: Inscrito nunca toca los fondos. Mercado inmediato: SuperLeads, donde trabaja el equipo, opera admisiones de casi 100 instituciones: más de 100 mil familias en sus chats.
+**Quién paga.** El colegio, solo por cada familia que queda registrada en CoDi; nunca una comisión por pago. Un colegio de 300 alumnos son hasta 3,300 cobros CoDi al año. El dinero va directo del banco de la familia al colegio: Inscrito nunca toca los fondos. Mercado inmediato: SuperLeads, donde trabaja el equipo, atiende admisiones de casi 100 instituciones, con más de 100 mil familias en sus chats.
 
 En la demo pública el chat, el banco y el timbrado son simulados; el cobro real está en el video.
 <!-- fin -->
