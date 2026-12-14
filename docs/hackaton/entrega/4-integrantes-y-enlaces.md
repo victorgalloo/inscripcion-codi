@@ -21,7 +21,6 @@ Borrador 1 · 1-dic-2026. Lo que va entre ⟦ ⟧ falta.
 **Enlaces opcionales**
 
 - Repositorio: https://github.com/victorgalloo/inscripcion-codi
-- Presentación: ⟦sin hacer⟧
 <!-- fin -->
 
 ## Notas

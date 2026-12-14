@@ -24,7 +24,7 @@ La puerta de entrada es la inscripción: la familia pide informes y paga en la m
 - Webhooks `codi.pn.payment_received` y `codi.qr.payment_received`: verificamos la firma, descartamos repetidos y comparamos monto y referencia contra el cobro original; si no coinciden, el pago queda en revisión.
 - `GET /transaction/{id}` y `GET /transaction/codi/qr/{id}`: al vencer consultamos el estado, porque pey no avisa rechazos ni vencimientos, y emitimos un cobro nuevo.
 
-Ya cobra de verdad: el 7 de diciembre, un push CoDi de $0.01 se pagó en 41 segundos y se concilió solo contra `api.pey.mx`, en la cuenta de prueba que pey autorizó. ⟦El video muestra ese cobro.⟧
+Ya cobra de verdad: el 7 de diciembre, un push CoDi de $0.01 se pagó en 41 segundos y se concilió solo contra `api.pey.mx`, en la cuenta de pruebas que publica pey. ⟦El video muestra ese cobro.⟧
 
 **Quién paga.** El colegio, solo por cada familia que queda registrada en CoDi; nunca una comisión por pago. Un colegio de 300 alumnos son hasta 3,300 cobros CoDi al año. El dinero va directo del banco de la familia al colegio: Inscrito nunca toca los fondos. Mercado inmediato: SuperLeads, donde trabaja el equipo, atiende admisiones de casi 100 instituciones, con más de 100 mil familias en sus chats.
 
@@ -43,7 +43,7 @@ En la demo pública el chat, el banco y el timbrado son simulados; el cobro real
 | `HTTP 402` en pesos | `src/agente.ts` | Construido; probado en local el 1-dic (402 → aceptar → 200) |
 | Cuatro rutas del API y dos webhooks | `src/pagos/pey.ts`, `src/webhooks.ts` | Construido |
 | Push de $0.01 pagado el 24-nov | Transacción guardada fuera del repo | Real, a la cuenta de pruebas que publica pey |
-| Push de $0.01 pagado en 41 s el 7-dic | Aviso firmado de pey + grabación del celular, fuera del repo (enviado 20:02:59, pagado 20:03:40) | Real, a la cuenta de prueba que pey aceptó para la demostración (respuesta del 1-dic) |
+| Push de $0.01 pagado en 41 s el 7-dic | Aviso firmado de pey + grabación del celular, fuera del repo (enviado 20:02:59, pagado 20:03:40) | Real, a la cuenta de pruebas que publica pey. Ojo (14-dic): la respuesta 6 de pey solo la aceptaba si la CLABE propia no quedaba activa, y quedó activa el 10-dic; por eso el texto ya no dice «que pey autorizó» |
 | Cobra solo por familia registrada | Modelo de negocio del equipo, decidido el 9-dic | Decisión de precio, no cifra; precios en pesos fuera del texto |
 | Cobro real en cuenta propia | — | **Falta**: la cuenta propia en pey sigue en trámite |
 | 3,300 cobros al año | 300 familias × (1 inscripción + 10 colegiaturas) | Cálculo propio |
