@@ -62,9 +62,13 @@ curl -s -i -H "$UA" $DEMO/api/agente/apartar/<payment_token>
 
 **F. El cobro real**
 
-⟦Pendiente: liga del servicio conectado al API de pey en producción, monto del cobro de prueba y a qué celular llega el push.⟧
+El 7 de diciembre Inscrito cobró de verdad contra `api.pey.mx` (producción): un push CoDi de $0.01, aceptado en la app del banco y conciliado solo, en la cuenta de pruebas que publica pey. El servicio conectado al API real no se deja abierto al público porque mueve dinero de verdad.
 
 El video muestra ese cobro de punta a punta: `POST /codi/pn`, la solicitud en la app del banco, el webhook firmado y el pago conciliado con su clave de rastreo.
+
+**Bounty WordPress**
+
+Inscribimos al bounty de WordPress el plugin «Paga con CoDi». El entregable del bounty es solo la carpeta `wordpress/` del repositorio (rama `hackaton-aws`): el plugin y su backend propio (stack `PagaConCodi`, AWS CDK, Lambda y API Gateway en Python, DynamoDB), separado de Inscrito.
 
 **G. Revisar el código**
 
